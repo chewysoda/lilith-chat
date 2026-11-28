@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// lilith: a terminal chat for local Ollama models, with Lilith (or the classic Claude Code mascot)
+// lilith: a terminal chat for local Ollama models, with Lilith (or the classic mascot)
 // and a neofetch-style system panel. No dependencies; Node 18+ and a truecolor terminal.
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, unlinkSync, renameSync, statSync } from 'node:fs'
 import os from 'node:os'
@@ -138,7 +138,7 @@ function box(x0, y0, w, h, title = '', titleRight = '') {
   if (titleRight) put(x0 + w - 3 - strW(titleRight), y0, ` ${titleRight} `, C.dim, null, IT, x0 + w - 1)
 }
 
-// ---------------------------------------------------------------- mascot (ported from the mascot mod)
+// ---------------------------------------------------------------- mascot
 const UPPER = '▀', LOWER = '▄', FULL = '█'
 const SPARKLE_CHARS = ['·', '✧', '✦', '✧']
 const SPARKLE_COLORS = [0xc9b6ff, 0xff8fb8, 0xe8e4f0, 0xfff0b3]
@@ -148,7 +148,7 @@ let mood = 'calm', moodUntil = 0, lastTokTick = -99
 let sparkles = [], spots = { near: [], far: [] }
 const rowsOf = s => Math.ceil(s.h / 2) + 1 // one spare row for the idle bob
 const pick = xs => xs[Math.floor(Math.random() * xs.length)]
-// the mascot: 'her' (her.mjs, the default) or 'classic' (the Claude Code mascot)
+// the mascot: 'her' (her.mjs, the default) or 'classic' (the original pixel mascot)
 const isHer = () => cfg.mascot !== 'classic'
 const sass = (herLines, classic) => isHer() ? pick(herLines) : classic
 let herView = { s: 1, w: HW, rows: Math.ceil(HH / 2), top: 0 }
@@ -501,7 +501,7 @@ async function refreshOllama(first = false) {
     if (first || wasOffline) {
       note(`connected to ollama v${info.ollama} at ${OLLAMA} · ${info.models.length} models · /help for commands`)
       say(cfg.model ? sass(HER.hello(shortModel(cfg.model)), `hi~ i'm running ${shortModel(cfg.model)} for you ♡`) : sass(HER.noModels, 'no models yet… try `ollama pull qwen3:8b`'))
-      if (first && existsSync(SESSION_FILE) && !msgs.some(m => m.role === 'user')) note('/resume brings back your last chat')
+      if (first && cfg.lastChat && existsSync(chatFile(cfg.lastChat)) && !msgs.some(m => m.role === 'user')) note('/resume brings back your last chat')
     }
   } catch {
     if (!info.offline || first) {
