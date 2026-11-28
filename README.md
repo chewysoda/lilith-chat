@@ -2,22 +2,11 @@
 
 A chat app for your local Ollama models, with an animated pixel-art mascot, live system stats, web search, and study tools. It comes in two forms: a **terminal app** and a **desktop app** built for studying.
 
-```
-╭─ ✧ lilith ─────────────╮╭─ ✦ qwen3.5:9b ─────────────────────── 9.0B Q4_K_M ╮
-│      (animated mascot)      ││ ❯ you                                              │
-│                             ││   what's the latest stable Node.js? check online   │
-│ hi~ i'm running qwen3.5:9b  ││                                                    │
-│                             ││ ✦ qwen3.5:9b  50.0 tok/s · 317 tok · 14.7s         │
-│ you@your-pc                 ││   ⌕ searched "latest stable version of Node.js"    │
-│ ──────────────────────      ││   ↗ read nodejs.org/en/blog/release/… · 5.9k chars │
-│ OS      Windows 11 Home     ││   As of November 24, 2026, the latest …            │
-│ CPU     i9-13980HX 12%      ││                                                    │
-│ GPU     RTX 4080 Laptop 34% ││                                                    │
-│ VRAM    ━━━━━━━━━━ 6.1/12   │├────────────────────────────────────────────────────┤
-│ Model   qwen3.5:9b          ││ ❯ message qwen3.5:9b…                              │
-│ Web     on · bing           ││ enter send · alt+enter newline · /models · /help   │
-╰─────────────────────────────╯╰────────────────────────────────────────────────────╯
-```
+![lilith in the terminal](docs/terminal.png)
+
+| Desktop app | Your sources |
+|---|---|
+| ![The desktop app answering a maths question with the study tools open](docs/desktop-chat.png) | ![Pasting links into your sources library](docs/desktop-sources.png) |
 
 ## Features
 
@@ -88,6 +77,8 @@ Type a message and press **Enter**. **Alt+Enter** adds a new line, **Esc** stops
 ## Desktop app
 
 The same lilith in her own window, built for studying.
+
+![The desktop app's start screen](docs/desktop-home.png)
 
 - **Chat** with any model, with images (paste, drop, or snip with **Ctrl+Shift+S**), PDFs, LaTeX math and highlighted code.
 - **Search** (**Ctrl+K**): web, images, and your own chats, notes, cards and maps. Read a page in-app, ask about it, or turn it into a mind map.
