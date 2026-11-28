@@ -1,0 +1,21 @@
+# your conversations and local settings: private, never commit
+chats/
+config.json
+llama.json
+history.json
+# has SearXNG's secret_key
+searxng/settings.yml
+
+# the old copy-the-file backups (git does this job now)
+app.backup.mjs
+app.before-*.mjs
+
+node_modules/
+# built from launcher/Lilith.cs
+Lilith.exe
+LilithApp.exe
+# the desktop app's chats, images, decks, notes and window profile
+desktop/data/
+
+# the packaged standalone app (node desktop/electron/build.mjs)
+dist/

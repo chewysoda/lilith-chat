@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lilith</title>
+<link rel="icon" href="/favicon.ico">
+<link rel="manifest" href="/manifest.json">
+<link rel="stylesheet" href="/vendor/katex.min.css">
+<link rel="preload" href="/vendor/fonts/cormorant-600-italic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script src="/vendor/marked.min.js"></script>
+<script src="/vendor/purify.min.js"></script>
+<script src="/vendor/katex.min.js"></script>
+<script src="/vendor/highlight.min.js"></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></symbol>
+    <symbol id="i-clip" viewBox="0 0 24 24"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></symbol>
+    <symbol id="i-scissors" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.12 8.12 12 12M20 4 8.12 15.88M14.8 14.8 20 20"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7M12 19V5"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M20 7h-9M14 17H4M17 17h3M7 7H4"/><circle cx="9" cy="7" r="2.2"/><circle cx="15.5" cy="17" r="2.2"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/></symbol>
+    <symbol id="i-focus" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/><circle cx="12" cy="12" r="2.5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 2.5a14.5 14.5 0 0 0 0 19 14.5 14.5 0 0 0 0-19M2.5 12h19"/></symbol>
+    <symbol id="i-timer" viewBox="0 0 24 24"><path d="M10 2h4M12 14l3-3"/><circle cx="12" cy="14" r="8"/></symbol>
+    <symbol id="i-cup" viewBox="0 0 24 24"><path d="M17 8h1a4 4 0 1 1 0 8h-1M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4ZM6 2v2M10 2v2M14 2v2"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5Z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-tree" viewBox="0 0 24 24"><rect x="2" y="9" width="6" height="6" rx="1.5"/><rect x="16" y="3" width="6" height="5" rx="1.5"/><rect x="16" y="16" width="6" height="5" rx="1.5"/><path d="M8 12h3a2 2 0 0 0 2-2V7.5a2 2 0 0 1 2-2h1M11 12a2 2 0 0 1 2 2v2.5a2 2 0 0 0 2 2h1"/></symbol>
+    <symbol id="i-cap" viewBox="0 0 24 24"><path d="M21.4 10.9a1 1 0 0 0 0-1.8L12.8 5.2a2 2 0 0 0-1.6 0L2.6 9.1a1 1 0 0 0 0 1.8l8.6 3.9a2 2 0 0 0 1.6 0zM22 10v6M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></symbol>
+    <symbol id="i-quiz" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-12.5 7.4L3 21l2.1-5.5A8.5 8.5 0 1 1 21 11.5Z"/><path d="M10 9.3a2.2 2.2 0 0 1 4.2.9c0 1.5-2.2 2-2.2 2M12 15.3h.01"/></symbol>
+    <symbol id="i-spin" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></symbol>
+  </defs>
+</svg>
+<div id="app">
+  <!-- left: her, and your chats -->
+  <aside id="side">
+    <div id="her">
+      <div id="altar"><canvas id="herCanvas" width="64" height="115" title="pat her"></canvas></div>
+      <div id="bubble"><span id="say"></span></div>
+    </div>
+    <button id="newChat" class="wide"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg> new chat <kbd>Ctrl N</kbd></button>
+    <label class="searchbox"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="chatSearch" type="search" placeholder="search chats" spellcheck="false" aria-label="search chats"></label>
+    <nav id="chatList"></nav>
+    <footer id="status"></footer>
+  </aside>
+
+  <!-- middle: the conversation -->
+  <main id="main">
+    <header id="top">
+      <button id="modelBtn" class="pill" title="pick a model (Ctrl M)"><span id="modelName">…</span><span id="modelCaps"></span><svg class="i caret" aria-hidden="true"><use href="#i-chev"/></svg></button>
+      <div id="modelMenu" class="menu" hidden></div>
+      <button id="webBtn" class="pill" title="internet access: click to change"></button>
+      <button id="srcBtn" class="pill" title="your sources: paste links to sites and pages lilith should use"><svg class="i" aria-hidden="true"><use href="#i-link"/></svg><span id="srcCount">sources</span></button>
+      <button id="studyChip" class="pill study" hidden></button>
+      <div class="grow"></div>
+      <button id="searchBtn" class="pill" title="search the web, images and your own chats, notes, cards and maps (Ctrl K)"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg> search <kbd>Ctrl K</kbd></button>
+      <button id="pomo" class="pill" title="click: start / pause · right-click: reset"><svg class="i" id="pomoIcon" aria-hidden="true"><use href="#i-timer"/></svg><span id="pomoTime">25:00</span></button>
+      <button id="doneBtn" class="pill done" title="done studying: recap and export a PDF"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg> done</button>
+      <button id="focusBtn" class="icon" title="focus mode: hide the side panels (Ctrl .)" aria-label="focus mode"><svg class="i" aria-hidden="true"><use href="#i-focus"/></svg></button>
+      <button id="helpBtn" class="icon" title="shortcuts and tips (Ctrl /)" aria-label="shortcuts"><svg class="i" aria-hidden="true"><use href="#i-help"/></svg></button>
+      <button id="settingsBtn" class="icon" title="settings" aria-label="settings"><svg class="i" aria-hidden="true"><use href="#i-sliders"/></svg></button>
+      <button id="drawerBtn" class="icon" title="study tools (Ctrl B)" aria-label="study tools"><svg class="i" aria-hidden="true"><use href="#i-book"/></svg></button>
+    </header>
+
+    <section id="log" tabindex="-1">
+      <div id="empty">
+        <h1>lilith<span aria-hidden="true">†</span></h1>
+        <p>snip a homework problem, a slide, a diagram, whatever's kicking your ass. i'll explain it and point at the exact bits.</p>
+        <div class="starters">
+          <button data-start="snip"><svg class="i" aria-hidden="true"><use href="#i-scissors"/></svg><span><b>snip something on screen</b><small>drag a box around the problem. Ctrl Shift S</small></span></button>
+          <button data-start="Teach me how to read a confusing graph or chart. Walk me through it with an example picture."><svg class="i" aria-hidden="true"><use href="#i-image"/></svg><span><b>explain with pictures</b><small>diagrams pulled from the web as i go</small></span></button>
+          <button data-start="tutor"><svg class="i" aria-hidden="true"><use href="#i-cap"/></svg><span><b>start study mode</b><small>pick a topic and how you want to be taught</small></span></button>
+          <button data-start="Quiz me on something I should know by now. Pick a topic, ask me 5 questions one at a time."><svg class="i" aria-hidden="true"><use href="#i-quiz"/></svg><span><b>quiz me</b><small>five questions, one at a time, no mercy</small></span></button>
+        </div>
+      </div>
+    </section>
+
+    <div id="selMenu" hidden>
+      <button data-sel="simpler">simpler</button>
+      <button data-sel="example">example</button>
+      <button data-sel="deeper">go deeper</button>
+      <button data-sel="quiz">quiz me</button>
+      <button data-sel="card">+ flashcard</button>
+      <button data-sel="search">look it up</button>
+    </div>
+
+    <form id="composer">
+      <div id="chips"></div>
+      <div class="row">
+        <button type="button" id="attachBtn" class="icon" title="attach images, PDFs or text files" aria-label="attach files"><svg class="i" aria-hidden="true"><use href="#i-clip"/></svg></button>
+        <button type="button" id="snipBtn" class="icon" title="snip part of your screen (Ctrl Shift S)" aria-label="snip your screen"><svg class="i" aria-hidden="true"><use href="#i-scissors"/></svg></button>
+        <textarea id="input" rows="1" placeholder="ask anything, or paste a screenshot" spellcheck="true"></textarea>
+        <button type="button" id="micBtn" class="icon" title="talk instead of typing" aria-label="voice input" hidden><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg></button>
+        <button type="submit" id="sendBtn" class="send" title="send (Enter)" aria-label="send"><svg class="i go" aria-hidden="true"><use href="#i-send"/></svg><svg class="i halt" aria-hidden="true"><use href="#i-stop"/></svg></button>
+      </div>
+      <input id="fileInput" type="file" multiple accept="image/*,.pdf,.txt,.md,.csv,.json,.js,.mjs,.ts,.py,.java,.c,.cpp,.h,.cs,.go,.rs,.html,.css,.tex,.xml,.yml,.yaml,.sql,.sh,.ps1" hidden>
+      <div id="hint">enter send · shift+enter newline · esc stop · select text in an answer for more</div>
+    </form>
+  </main>
+
+  <!-- right: study tools -->
+  <aside id="drawer" hidden>
+    <div class="tabs">
+      <button data-tab="tutor" class="on">tutor</button>
+      <button data-tab="cards">cards</button>
+      <button data-tab="quiz">quiz</button>
+      <button data-tab="notes">notes</button>
+      <button data-tab="map">map</button>
+    </div>
+
+    <section data-pane="tutor">
+      <label>studying</label>
+      <input id="studyTopic" placeholder="e.g. organic chemistry, calc 2 integrals" spellcheck="false">
+      <label>how i teach</label>
+      <div id="styles" class="seg">
+        <button data-style="tutor">tutor</button>
+        <button data-style="socratic">socratic</button>
+        <button data-style="eli5">eli5</button>
+        <button data-style="cram">exam cram</button>
+        <button data-style="feynman">feynman</button>
+      </div>
+      <p id="styleHelp" class="help"></p>
+      <div class="actions">
+        <button id="studyOn" class="primary">start studying</button>
+        <button id="studyOff">stop</button>
+      </div>
+      <label>quick moves</label>
+      <div class="quick">
+        <button data-quick="teach">teach me from zero</button>
+        <button data-quick="practice">3 practice problems</button>
+        <button data-quick="summary">summarize this chat</button>
+        <button data-quick="cheat">cheat sheet</button>
+        <button data-quick="mistakes">common mistakes</button>
+        <button data-quick="visual">explain it with pictures</button>
+      </div>
+    </section>
+
+    <section data-pane="cards" hidden>
+      <div class="gen">
+        <input id="cardsTopic" placeholder="topic, or empty = this chat" spellcheck="false">
+        <select id="cardsCount"><option>5</option><option selected>10</option><option>15</option><option>20</option></select>
+        <button id="cardsMake" class="primary">make deck</button>
+      </div>
+      <div id="review" hidden></div>
+      <div id="decks"></div>
+    </section>
+
+    <section data-pane="quiz" hidden>
+      <div class="gen">
+        <input id="quizTopic" placeholder="topic, or empty = this chat" spellcheck="false">
+        <select id="quizCount"><option>3</option><option selected>5</option><option>8</option><option>10</option></select>
+        <button id="quizMake" class="primary">quiz me</button>
+      </div>
+      <div id="quizBox"></div>
+    </section>
+
+    <section data-pane="notes" hidden>
+      <div class="gen">
+        <input id="notesTopic" placeholder="focus (optional)" spellcheck="false">
+        <button id="notesMake" class="primary">notes from chat</button>
+      </div>
+      <div id="noteView" hidden></div>
+      <div id="notesList"></div>
+    </section>
+    <section data-pane="map" hidden>
+      <div class="gen">
+        <input id="mapTopic" placeholder="topic, or empty = this chat" spellcheck="false">
+        <button id="mapMake" class="primary">mind map</button>
+      </div>
+      <div class="map-opts">
+        <label>detail <select id="mapDetail"><option value="quick">quick overview</option><option value="normal" selected>detailed</option><option value="deep">exam-ready (deepest)</option></select></label>
+        <label class="tog"><input type="checkbox" id="mapWeb"> research it on the web first</label>
+      </div>
+      <div id="mapBusy"></div>
+      <div id="mapsList"></div>
+    </section>
+  </aside>
+</div>
+
+<!-- full mind map, over the chat -->
+<div id="mapView" hidden>
+  <div class="mv-bar">
+    <b id="mvTitle"></b>
+    <span id="mvCount" class="mv-hint"></span>
+    <div class="grow"></div>
+    <label class="mv-find"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="mvFind" placeholder="find in map (Ctrl F)" spellcheck="false" aria-label="find in map"><span id="mvFindN"></span></label>
+    <label class="mv-ask"><svg class="i" aria-hidden="true"><use href="#i-quiz"/></svg><input id="mvAsk" placeholder="ask about this map…" spellcheck="true" aria-label="ask about this map"></label>
+    <button id="mvLinks" class="on" title="show cross-links between branches">links</button>
+    <button id="mvExpand" title="unfold every branch">unfold all</button>
+    <button id="mvFold" title="fold to the main branches">fold</button>
+    <button id="mvFit" title="fit to the window">fit</button>
+    <span class="mv-sep"></span>
+    <button id="mvMd" title="export as a markdown outline">md</button>
+    <button id="mvNoteBtn" title="save the map as study notes">→ notes</button>
+    <button id="mvPng">png</button>
+    <button id="mvSvg">svg</button>
+    <button id="mvClose" aria-label="close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <svg id="mvSvgEl" tabindex="0" aria-label="mind map"></svg>
+  <div id="mvNote" hidden></div>
+  <div class="mv-keys">click a node · ← → ↑ ↓ move · space fold · <b>E</b> expand with AI · <b>Enter</b> explain · drag, scroll to zoom</div>
+</div>
+
+<!-- direct search: the web, pictures, and your own stuff -->
+<div id="searchView" hidden>
+  <div class="sv-box" role="dialog" aria-label="search">
+    <div class="sv-head">
+      <label class="sv-q"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="svInput" placeholder="search the web…" spellcheck="false" autocomplete="off" aria-label="search"></label>
+      <div id="svKinds" class="seg">
+        <button data-k="web">web</button>
+        <button data-k="images">images</button>
+        <button data-k="local">my stuff</button>
+      </div>
+      <button id="svClose" class="icon" aria-label="close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+    <div id="svActs"></div>
+    <div class="sv-body">
+      <div id="svResults"></div>
+      <div id="svReader" hidden></div>
+    </div>
+    <div class="sv-foot">enter search · ↑ ↓ pick · <kbd>Enter</kbd> open · <kbd>Ctrl Enter</kbd> ask lilith · <kbd>Tab</kbd> web / images / my stuff · <kbd>Esc</kbd> close</div>
+  </div>
+</div>
+
+<dialog id="askDlg">
+  <form method="dialog">
+    <h2 id="askTitle"></h2>
+    <p id="askHelp" class="help"></p>
+    <input id="askInput" spellcheck="true" autocomplete="off">
+    <div class="actions"><button value="cancel">cancel</button><button id="askOk" value="ok" class="primary">ok</button></div>
+  </form>
+</dialog>
+
+<dialog id="doneDlg">
+  <form method="dialog">
+    <h2>done studying?</h2>
+    <div id="doneStats" class="stats"></div>
+    <p class="help">pick what goes in your study pack. it comes out as a PDF you can print or reread before the exam.</p>
+    <div class="checks">
+      <label class="tog"><input type="checkbox" id="xRecap" checked> session recap <small>(written by the model)</small></label>
+      <label class="tog"><input type="checkbox" id="xMap" checked> mind map <small id="xMapInfo"></small></label>
+      <label class="tog"><input type="checkbox" id="xNotes" checked> notes <small id="xNotesInfo"></small></label>
+      <label class="tog"><input type="checkbox" id="xGloss"> glossary of key terms <small>(written by the model)</small></label>
+      <label class="tog"><input type="checkbox" id="xCards" checked> flashcards <small id="xCardsInfo"></small></label>
+      <label class="tog"><input type="checkbox" id="xQuiz" checked> quiz results <small id="xQuizInfo"></small></label>
+      <label class="tog"><input type="checkbox" id="xChat" checked> the whole conversation, snips and pictures included</label>
+    </div>
+    <div id="doneBusy"></div>
+    <div class="actions"><button value="cancel">not yet</button><button id="doneGo" value="go" class="primary">make PDF</button></div>
+  </form>
+</dialog>
+
+<dialog id="helpDlg">
+  <form method="dialog">
+    <h2>tricks</h2>
+    <table class="keys">
+      <tr><td><kbd>Enter</kbd></td><td>send · <kbd>Shift Enter</kbd> new line</td></tr>
+      <tr><td><kbd>Ctrl Shift S</kbd></td><td>snip part of your screen</td></tr>
+      <tr><td><kbd>Ctrl V</kbd></td><td>paste a screenshot or file</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>stop the answer · close things</td></tr>
+      <tr><td><kbd>Ctrl N</kbd></td><td>new chat</td></tr>
+      <tr><td><kbd>Ctrl M</kbd></td><td>pick a model</td></tr>
+      <tr><td><kbd>Ctrl B</kbd></td><td>study tools</td></tr>
+      <tr><td><kbd>Ctrl .</kbd></td><td>focus mode (hide the side panels)</td></tr>
+      <tr><td><kbd>Ctrl K</kbd></td><td>search the web, images, or your chats, notes, cards and maps</td></tr>
+      <tr><td><kbd>Ctrl Shift M</kbd></td><td>mind map of this chat</td></tr>
+      <tr><td><kbd>E</kbd> <kbd>Enter</kbd> <kbd>←↑→↓</kbd></td><td>in a mind map: expand a node with AI · explain it · move around</td></tr>
+      <tr><td><kbd>Ctrl Shift E</kbd></td><td>done studying: export a PDF</td></tr>
+      <tr><td><kbd>Space</kbd> <kbd>1–4</kbd></td><td>flip and grade flashcards</td></tr>
+    </table>
+    <p class="help">select text in an answer for <i>simpler · example · go deeper · quiz me · + flashcard</i>. under each answer: <i>read aloud</i>, <i>save as note</i>, <i>flashcards from this</i>. click her for headpats.</p>
+    <div class="actions"><button value="ok" class="primary">got it</button></div>
+  </form>
+</dialog>
+
+<div id="lightbox" hidden><div class="lb-inner"></div></div>
+
+<dialog id="settings">
+  <form method="dialog">
+    <h2>settings</h2>
+    <label class="tog"><input type="checkbox" id="sSass"> lilith's attitude (the model swears at you, lovingly)</label>
+    <fieldset class="group">
+      <legend>web &amp; sources</legend>
+      <label>internet <select id="sWeb"><option value="auto">auto: the model searches when it wants</option><option value="always">always search first</option><option value="off">off</option></select></label>
+      <div class="two">
+        <label>search depth <select id="sDepth"><option value="quick">quick: reads 2 pages</option><option value="normal">normal: reads 4 pages</option><option value="deep">deep: reads 7 pages, searches twice</option></select></label>
+        <label>results from <select id="sFresh"><option value="">any time</option><option value="day">past day</option><option value="week">past week</option><option value="month">past month</option><option value="year">past year</option></select></label>
+      </div>
+      <label>your sites <select id="sSiteMode"><option value="prefer">prefer them: search everywhere, rank them first</option><option value="only">only them: search just your sites</option><option value="off">ignore them in searches</option></select></label>
+      <label>never use these sites <textarea id="sBlocked" rows="2" placeholder="pinterest.com, quora.com, some-content-farm.net"></textarea></label>
+      <label class="tog"><input type="checkbox" id="sLibrary"> use my saved pages in every answer (when they match)</label>
+      <label class="tog"><input type="checkbox" id="sEmbed"> rank passages by meaning, not just words <small id="sEmbedHint" class="hint"></small></label>
+      <button type="button" id="sSources" class="ghost"><svg class="i" aria-hidden="true"><use href="#i-link"/></svg> manage sources…</button>
+    </fieldset>
+    <label>thinking <select id="sThink"><option value="auto">model default</option><option value="on">on</option><option value="off">off</option></select></label>
+    <label class="tog"><input type="checkbox" id="sShowThink"> open thinking while it streams</label>
+    <label>context window (local models) <select id="sCtx"><option>4096</option><option>8192</option><option>16384</option><option>32768</option><option>65536</option><option>131072</option></select></label>
+    <label>temperature <input id="sTemp" type="number" min="0" max="2" step="0.1" placeholder="model default"></label>
+    <label>pomodoro <span class="inline"><input id="sWork" type="number" min="1" max="120"> min focus · <input id="sRest" type="number" min="1" max="60"> min break</span></label>
+    <label>extra instructions for every chat <textarea id="sSystem" rows="3" placeholder="e.g. I'm a first-year nursing student. Use SI units."></textarea></label>
+    <div class="actions"><button value="cancel">cancel</button><button id="sSave" value="ok" class="primary">save</button></div>
+  </form>
+</dialog>
+
+<dialog id="sources">
+  <form method="dialog">
+    <h2>your sources</h2>
+    <p class="lede">paste links, as many as you like. a bare domain (<b>docs.python.org</b>) is a <b>site</b>: searches prefer it or stick to it, and you can crawl it into your library. a link to one page is a <b>page</b>: it gets read and saved, so answers can use it even with the internet off.</p>
+    <textarea id="srcPaste" rows="3" placeholder="https://en.wikipedia.org/wiki/Photosynthesis&#10;docs.python.org&#10;developer.mozilla.org/en-US/docs/Web/JavaScript"></textarea>
+    <div class="row"><button type="button" id="srcAdd" class="primary">add links</button><span id="srcMsg" class="hint"></span></div>
+    <div id="srcList"></div>
+    <details id="srcTryBox"><summary>test it: what would lilith find?</summary>
+      <div class="row"><input id="srcTry" placeholder="ask your sources something"><button type="button" id="srcTryGo">search</button></div>
+      <div id="srcTryOut"></div>
+    </details>
+    <div class="actions"><span id="srcEmbed" class="hint"></span><button type="button" id="srcClear" class="del">remove all</button><button value="ok" class="primary">done</button></div>
+  </form>
+</dialog>
+
+<script type="module" src="/app.js"></script>
+</body>
+</html>
