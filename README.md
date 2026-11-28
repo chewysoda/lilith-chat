@@ -167,3 +167,7 @@ llama.cpp models can be added in `llama.json` (`server`, `port`, `models: [{ nam
 ## Privacy
 
 Chats, settings and your sources library stay on your machine. Web searches and the pages the model opens go out from your PC like normal browser requests. `/web off` (or *internet: off* in the desktop app) stops that.
+
+## License
+
+[MIT](LICENSE). The bundled libraries in `desktop/public/vendor/` (KaTeX, highlight.js, marked, pdf.js, DOMPurify, Cormorant font) keep their own licenses.
