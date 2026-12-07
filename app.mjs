@@ -8,6 +8,7 @@ import { join, dirname, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { StringDecoder } from 'node:string_decoder'
 import { herFrame, tickHer, glitch as herGlitch, scaleFrame, HW, HH } from './her.mjs'
+import { quip, greet, slowMarks, elapsed } from './quips.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const { PALETTE, TONE, TONE_DIM, SPRITES } = JSON.parse(readFileSync(join(HERE, 'sprites.json'), 'utf8'))
@@ -151,6 +152,8 @@ const pick = xs => xs[Math.floor(Math.random() * xs.length)]
 // the mascot: 'her' (her.mjs, the default) or 'classic' (the original pixel mascot)
 const isHer = () => cfg.mascot !== 'classic'
 const sass = (herLines, classic) => isHer() ? pick(herLines) : classic
+// a line about the question this reply answers, in her voice or the gentle one; '' when there's nothing to say about it
+const about = (g, ev, extra) => quip(ev, { text: g?.question, images: g?.images, soft: !isHer(), ...extra })
 let herView = { s: 1, w: HW, rows: Math.ceil(HH / 2), top: 0 }
 const portraitW = () => isHer() ? herView.w : sprite.w
 const portraitRows = () => isHer() ? herView.rows : rowsOf(sprite)
@@ -345,6 +348,11 @@ function drawMascot(ox, oy) {
 }
 
 function tickMascot() {
+  // a long think: she grumbles about it at 12s, 30s, a minute, then every minute
+  if (gen && gen.phase !== 'answer') {
+    const secs = (Date.now() - gen.start) / 1000, mark = slowMarks(secs)
+    if (mark > (gen.slow || 0)) { gen.slow = mark; const l = about(gen, 'slow', { secs }); if (l) say(l) }
+  }
   if (isHer()) {
     tickHer(t, mood)
     if (!gen && mood === 'calm' && t - lastSayT > 450 && Date.now() - lastInput > 20_000 && Math.random() < 0.004) say(pick(HER.idle))
@@ -500,7 +508,12 @@ async function refreshOllama(first = false) {
     }
     if (first || wasOffline) {
       note(`connected to ollama v${info.ollama} at ${OLLAMA} · ${info.models.length} models · /help for commands`)
-      say(cfg.model ? sass(HER.hello(shortModel(cfg.model)), `hi~ i'm running ${shortModel(cfg.model)} for you ♡`) : sass(HER.noModels, 'no models yet… try `ollama pull qwen3:8b`'))
+      if (cfg.model) {
+        const m = shortModel(cfg.model), recent = cfg.greeted || []
+        const hello = greet({ soft: !isHer(), extra: isHer() ? HER.hello(m) : [`hi~ i'm running ${m} for you ♡`], recent })
+        cfg.greeted = [hello, ...recent].slice(0, 8); saveCfg()
+        say(hello)
+      } else say(sass(HER.noModels, 'no models yet… try `ollama pull qwen3:8b`'))
       if (first && cfg.lastChat && existsSync(chatFile(cfg.lastChat)) && !msgs.some(m => m.role === 'user')) note('/resume brings back your last chat')
     }
   } catch {
@@ -701,7 +714,7 @@ function claudeReply(prompt, msg, system, ch = chat, asCommand = false) {
       if (j.type === 'system' && j.subtype === 'thinking_tokens') {
         if (!msg.thinkStart) msg.thinkStart = Date.now()
         msg.thinkTok = (msg.thinkTokDone || 0) + (j.estimated_tokens || 0)
-        if (msg.g.phase !== 'think') say(sass(HER.thinking, '✧ thinking…'))
+        if (msg.g.phase !== 'think') say(about(msg.g, 'thinking') || sass(HER.thinking, '✧ thinking…'))
         msg.g.phase = 'think'; lastTokTick = t
       }
       // Claude Code squeezed the conversation (/compact, or on its own when the context is nearly full)
@@ -726,13 +739,13 @@ function claudeReply(prompt, msg, system, ch = chat, asCommand = false) {
           const d = ev.delta || {}
           if (d.type === 'thinking_delta' && d.thinking) {
             if (!msg.thinkStart) msg.thinkStart = Date.now()
-            if (msg.g.phase !== 'think') say(sass(HER.thinking, '✧ thinking…'))
+            if (msg.g.phase !== 'think') say(about(msg.g, 'thinking') || sass(HER.thinking, '✧ thinking…'))
             msg.thinking += d.thinking
             msg.g.phase = 'think'; lastTokTick = t
           }
           if (d.type === 'text_delta' && d.text) {
             if (!msg.firstTok) msg.firstTok = Date.now()
-            if (msg.g.phase !== 'answer') say(sass(HER.answer, pick(['okay, here goes~', 'got it ♡', 'listen to this~'])))
+            if (msg.g.phase !== 'answer') say(about(msg.g, 'answer') || sass(HER.answer, pick(['okay, here goes~', 'got it ♡', 'listen to this~'])))
             thinkDone()
             msg.content += d.text
             msg.chunks++
@@ -749,7 +762,7 @@ function claudeReply(prompt, msg, system, ch = chat, asCommand = false) {
           byId.set(c.id, step)
           msg.steps.push(step)
           msg.g.phase = 'tool'; msg.g.tool = c.name; lastTokTick = t
-          say(step.name === 'web_search' ? sass(HER.search, 'searching the web~ ⌕') : step.name === 'fetch_url' ? sass(HER.reading(step.arg || 'a page'), `reading ${step.arg}…`) : `${step.tool.toLowerCase()}… ⚙`)
+          say(step.name === 'web_search' ? about(msg.g, 'search', { query: step.arg }) || sass(HER.search, 'searching the web~ ⌕') : step.name === 'fetch_url' ? about(msg.g, 'reading', { page: step.arg }) || sass(HER.reading(step.arg || 'a page'), `reading ${step.arg}…`) : `${step.tool.toLowerCase()}… ⚙`)
         }
       } else if (j.type === 'user') {
         const content = j.message?.content
@@ -1654,13 +1667,13 @@ async function streamRound(convo, tools, msg) {
       const m = j.message || {}
       if (m.thinking) {
         if (!msg.thinkStart) msg.thinkStart = Date.now()
-        if (msg.g.phase !== 'think') say(sass(HER.thinking, '✧ thinking…'))
+        if (msg.g.phase !== 'think') say(about(msg.g, 'thinking') || sass(HER.thinking, '✧ thinking…'))
         msg.thinking += m.thinking
         msg.g.phase = 'think'; lastTokTick = t
       }
       if (m.content) {
         if (!msg.firstTok) msg.firstTok = Date.now()
-        if (msg.g.phase !== 'answer') say(sass(HER.answer, pick(['okay, here goes~', 'got it ♡', 'listen to this~'])))
+        if (msg.g.phase !== 'answer') say(about(msg.g, 'answer') || sass(HER.answer, pick(['okay, here goes~', 'got it ♡', 'listen to this~'])))
         if (msg.thinkStart && !msg.thinkEnd) msg.thinkEnd = Date.now()
         if (!content && msg.content && !msg.content.endsWith('\n\n')) msg.content += '\n\n'
         content += m.content
@@ -1710,7 +1723,7 @@ async function execCalls(calls, convo, msg, tools, content = '') {
     msg.steps.push(step)
     msg.g.phase = 'tool'
     const a = tc.function?.arguments || {}
-    say(step.name === 'web_search' ? sass(HER.search, `searching the web~ ⌕`) : sass(HER.reading(hostPath(a.url || '') || 'a page'), `reading ${hostPath(a.url || '') || 'a page'}…`))
+    say(step.name === 'web_search' ? about(msg.g, 'search', { query: a.query }) || sass(HER.search, `searching the web~ ⌕`) : about(msg.g, 'reading', { page: hostPath(a.url || '') }) || sass(HER.reading(hostPath(a.url || '') || 'a page'), `reading ${hostPath(a.url || '') || 'a page'}…`))
     const signal = AbortSignal.any([msg.g.ctrl.signal, AbortSignal.timeout(20000)])
     results.push({ role: 'tool', content: await runTool(tc, step, signal, msg.g), tool_name: step.name })
   }
@@ -1780,10 +1793,10 @@ async function send(text, opts = {}) {
   const tell = (text, err) => { list.push({ role: 'note', content: text, error: err }); if (here()) scroll = 0 }
   const past = buildHistory()
   msgs.push(msg)
-  const g = msg.g = gen = { ctrl: new AbortController(), phase: 'wait', msg, question: text, start: Date.now() }
+  const g = msg.g = gen = { ctrl: new AbortController(), phase: 'wait', msg, question: text, images: files.filter(a => a.kind === 'image').length, start: Date.now() }
   if (tab) tab.gen = g
   scroll = 0
-  say(sass(HER.wait, pick(['hmm, let me see…', 'on it~', 'thinking ✧', 'one sec ♡'])))
+  say(about(g, 'wait') || sass(HER.wait, pick(['hmm, let me see…', 'on it~', 'thinking ✧', 'one sec ♡'])))
   try {
     if (isClaude(msg.model)) {
       // Claude Code does its own web search, tools and memory; lilith just shows it
@@ -1829,9 +1842,9 @@ async function send(text, opts = {}) {
     }
     info.ttft = msg.firstTok ? (msg.firstTok - msg.start) / 1000 : null
     setMood('happy', 35)
-    say(msg.steps.length && Math.random() < 0.5 ? sass(HER.doneWeb, pick(['fresh from the internet~ ♡', 'i looked it up for you ✧'])) : info.speed && Math.random() < 0.3 ? sass(HER.speed(info.speed.toFixed(0)), `${info.speed.toFixed(0)} tok/s, not bad ♱`) : sass(HER.done, pick(['done~ ♡', 'there you go ♡', 'hope that helps~', 'ta-da ✧', 'anything else? ♡'])))
+    say(msg.steps.length && Math.random() < 0.5 ? about(g, 'doneWeb') || sass(HER.doneWeb, pick(['fresh from the internet~ ♡', 'i looked it up for you ✧'])) : info.speed && Math.random() < 0.3 ? sass(HER.speed(info.speed.toFixed(0)), `${info.speed.toFixed(0)} tok/s, not bad ♱`) : about(g, 'done') || sass(HER.done, pick(['done~ ♡', 'there you go ♡', 'hope that helps~', 'ta-da ✧', 'anything else? ♡'])))
   } catch (e) {
-    if (e.name === 'AbortError' && g.ctrl.signal.aborted) { msg.stopped = true; say(sass(HER.stop, 'okay, stopping~')); setMood('calm', 1) }
+    if (e.name === 'AbortError' && g.ctrl.signal.aborted) { msg.stopped = true; say(about(g, 'stop') || sass(HER.stop, 'okay, stopping~')); setMood('calm', 1) }
     else {
       msg.error = String(e.message || e)
       if (/fetch failed|ECONNREFUSED/.test(msg.error)) {
@@ -1839,7 +1852,7 @@ async function send(text, opts = {}) {
         else { msg.error = `can't reach ollama at ${OLLAMA}`; info.offline = true }
       }
       if (/does not support thinking/.test(msg.error)) msg.error += ' (try /think auto)'
-      say(sass(HER.error, 'something went wrong… ☾'))
+      say(about(g, 'error') || sass(HER.error, 'something went wrong… ☾'))
       setMood('worried', 60)
     }
   } finally {
@@ -3266,8 +3279,8 @@ function drawLeft(lw) {
   const sx = 2 + Math.floor((inner - portraitW()) / 2)
   drawMascot(sx, y)
   y += portraitRows()
-  // her speech line
-  const text = speech.slice(0, shown)
+  // her speech line, with how long she's been at it while the reply hasn't started
+  const text = speech.slice(0, shown) + (gen && gen.phase !== 'answer' && shown >= speech.length ? elapsed(Date.now() - gen.start) : '')
   const lines = wrapCells(toCells(text, C.ghost, IT), inner - 2).slice(0, 2)
   lines.forEach((l, i) => {
     const w = l.reduce((a, c) => a + c.w, 0)

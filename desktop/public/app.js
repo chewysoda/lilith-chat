@@ -1,8 +1,13 @@
 // lilith desktop: the window. Chats, her, snips, and the study tools.
 import { herFrame, tickHer, HW, HH } from '/her.js'
+import { quip, greet, slowMarks, elapsed } from '/quips.js'
 
 const $ = s => document.querySelector(s)
 const $$ = (s, el = document) => [...el.querySelectorAll(s)]
+const REMOTE = document.body.classList.contains('remote') // opened through the remote port (the phone): nothing that drives the PC
+const PHONE = window.LilithAndroid // the Android app's bridge: files, speech, its connection screen
+if (PHONE) document.body.classList.add('phone')
+const touch = !!PHONE || matchMedia('(pointer: coarse)').matches
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 const pick = xs => xs[Math.floor(Math.random() * xs.length)]
 const sleep = ms => new Promise(r => setTimeout(r, ms))
@@ -52,6 +57,8 @@ function say(text) { speech = text; shown = 0 }
 function setMood(m, ms = 4000) { mood = m; moodUntil = Date.now() + ms }
 const herCtx = $('#herCanvas').getContext('2d')
 const frameImg = herCtx.createImageData(HW, HH)
+const miniCtx = $('#herMini').getContext('2d') // her face above the composer, on a phone
+miniCtx.imageSmoothingEnabled = false
 function herFace() {
   let eyes = 'open', mouth = 'rest'
   const m = mood
@@ -72,11 +79,28 @@ function herTick() {
   const px = herFrame(tick, herFace()), d = frameImg.data
   for (let i = 0; i < px.length; i++) { const c = px[i]; d[i * 4] = c >> 16 & 255; d[i * 4 + 1] = c >> 8 & 255; d[i * 4 + 2] = c & 255; d[i * 4 + 3] = 255 }
   herCtx.putImageData(frameImg, 0, 0)
-  if (shown < speech.length) { shown = Math.min(speech.length, shown + 2); $('#say').textContent = speech.slice(0, shown) }
+  if (miniCtx.canvas.offsetParent) miniCtx.drawImage(herCtx.canvas, 10, 8, 44, 44, 0, 0, 44, 44)
+  if (shown < speech.length) shown = Math.min(speech.length, shown + 2)
+  // while the reply hasn't started: how long she's been at it, a grumble now and then, and the clock on the thinking label
+  let tail = ''
+  if (gen && gen.phase !== 'answer') {
+    const ms = Date.now() - gen.start, mark = slowMarks(ms / 1000)
+    if (mark > (gen.slow || 0)) { gen.slow = mark; const l = gen.line?.('slow', { secs: ms / 1000 }); if (l) say(l) }
+    tail = elapsed(ms)
+    if (tick % 5 === 0) {
+      const el = log.querySelector(`.msg[data-i="${chat.messages.indexOf(gen.msg)}"]`)
+      const label = gen.phase === 'tool' ? 'looking things up…' : 'thinking…'
+      const sum = el?.querySelector('.think summary'), wait = el?.querySelector('.waiting')
+      if (sum && !gen.msg.thinkMs) sum.textContent = `thinking… ${Math.floor((Date.now() - (gen.thinkStart || gen.start)) / 1000)}s`
+      if (wait) wait.textContent = label + elapsed(ms)
+    }
+  }
+  const text = speech.slice(0, shown) + (shown >= speech.length ? tail : '')
+  if (text !== $('#say').textContent) $('#say').textContent = $('#sayMini').textContent = text
   if (!gen && mood !== 'sleepy' && Date.now() - lastAct > 90000 && Math.random() < 0.002) say(pick(HER.idle))
 }
 setInterval(herTick, 90)
-$('#herCanvas').addEventListener('click', () => { setMood('patted', 2500); say(pick(HER.pat)); lastAct = Date.now() })
+for (const c of ['#herCanvas', '#herMini']) $(c).addEventListener('click', () => { setMood('patted', 2500); say(pick(HER.pat)); lastAct = Date.now() })
 const wake = () => { lastAct = Date.now(); if (mood === 'sleepy') { mood = 'calm'; say("huh?! i'm awake, i'm awake, damn") } }
 addEventListener('keydown', wake); addEventListener('mousedown', wake)
 
@@ -389,18 +413,170 @@ function saveChat(now = false) {
   now ? go() : (saveT = setTimeout(go, 400))
 }
 async function refreshChats() { S.chats = await getJ('/api/chats'); drawChats() }
+// folders and your own order: { folders: [{ id, name, open, chats: [ids] }], order: [ids of loose chats, top first] }
+let org = { folders: [], order: [] }
+async function loadOrg() { try { const o = await getJ('/api/folders'); if (o && !Array.isArray(o)) org = { folders: o.folders || [], order: o.order || [] } } catch {} }
+const saveOrg = () => putJ('/api/folders', org).catch(e => toast(e.message, true))
+const chatRow = c => `<button class="chatItem${chat?.id === c.id ? ' on' : ''}" data-id="${c.id}"><span class="t">${esc(c.title)}</span><span class="x" data-del="${c.id}" title="delete" aria-label="delete chat">${icon('x')}</span></button>`
+const dayOf = t => { const d = new Date(t), now = new Date(), diff = Math.floor((new Date(now.toDateString()) - new Date(d.toDateString())) / 864e5); return diff === 0 ? 'today' : diff === 1 ? 'yesterday' : diff < 7 ? 'this week' : d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) }
+// the loose chats as shown: new ones (not placed yet) on top by date, then the ones you've arranged
+function looseOrder() {
+  const inFolder = new Set(org.folders.flatMap(f => f.chats)), have = new Set(S.chats.map(c => c.id)), placed = new Set(org.order)
+  return [...S.chats.filter(c => !inFolder.has(c.id) && !placed.has(c.id)).map(c => c.id), ...org.order.filter(id => have.has(id) && !inFolder.has(id))]
+}
 function drawChats() {
   const q = $('#chatSearch').value.trim().toLowerCase()
-  const list = S.chats.filter(c => !q || c.title.toLowerCase().includes(q))
-  const day = t => { const d = new Date(t), now = new Date(), diff = Math.floor((new Date(now.toDateString()) - new Date(d.toDateString())) / 864e5); return diff === 0 ? 'today' : diff === 1 ? 'yesterday' : diff < 7 ? 'this week' : d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) }
-  let last = '', html = ''
-  for (const c of list) {
-    const d = day(c.updated)
-    if (d !== last) { html += `<div class="day">${d}</div>`; last = d }
-    html += `<button class="chatItem${chat?.id === c.id ? ' on' : ''}" data-id="${c.id}"><span class="t">${esc(c.title)}</span><span class="x" data-del="${c.id}" title="delete" aria-label="delete chat">${icon('x')}</span></button>`
+  const byId = new Map(S.chats.map(c => [c.id, c]))
+  const byDay = cs => { let last = '', h = ''; for (const c of cs) { const d = dayOf(c.updated); if (d !== last) { h += `<div class="day">${d}</div>`; last = d } h += chatRow(c) } return h }
+  if (q) { $('#chatList').innerHTML = byDay(S.chats.filter(c => c.title.toLowerCase().includes(q))) || '<div class="empty-note">nothing matches</div>'; return }
+  let html = ''
+  for (const f of org.folders) {
+    const rows = f.chats.map(id => byId.get(id)).filter(Boolean)
+    html += `<div class="folder${f.open ? ' open' : ''}" data-folder="${f.id}"><div class="fhead" data-fid="${f.id}" role="button" tabindex="0">${icon('chev', 'caret')}${icon('folder')}<span class="fname">${esc(f.name)}</span><span class="fcount">${rows.length || ''}</span><span class="fmore" data-fmenu="${f.id}" title="folder options" aria-label="folder options">${icon('dots')}</span></div><div class="fbody"><div class="fin">${rows.map(chatRow).join('') || '<div class="fempty">drag chats here</div>'}</div></div></div>`
   }
-  $('#chatList').innerHTML = html || `<div class="empty-note">${q ? 'nothing matches' : 'no chats yet'}</div>`
+  const loose = looseOrder().map(id => byId.get(id))
+  if (org.order.length) html += (org.folders.length && loose.length ? '<div class="day">chats</div>' : '') + loose.map(chatRow).join('')
+  else html += byDay(loose)
+  $('#chatList').innerHTML = html || '<div class="empty-note">no chats yet</div>'
 }
+// re-render the list and glide everything from where it was to where it is now
+function flipChats(change) {
+  const list = $('#chatList'), key = el => el.dataset.id || 'f' + el.dataset.fid, before = new Map()
+  for (const el of list.querySelectorAll('[data-id], .fhead')) before.set(key(el), el.getBoundingClientRect().top)
+  change(); drawChats()
+  for (const el of list.querySelectorAll('[data-id], .fhead')) {
+    const was = before.get(key(el))
+    if (was == null) { el.animate([{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.16,1,.3,1)' }); continue }
+    const dy = was - el.getBoundingClientRect().top
+    if (Math.abs(dy) > 1) el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.16,1,.3,1)' })
+  }
+}
+function takeOut(id) {
+  for (const f of org.folders) f.chats = f.chats.filter(x => x !== id)
+  org.order = org.order.filter(x => x !== id)
+}
+async function newFolder() {
+  const name = await askText('new folder', { help: touch ? 'long-press a chat, then drag it onto the folder.' : 'drag chats onto it to file them.' })
+  if (!name) return
+  flipChats(() => org.folders.unshift({ id: newId(), name: name.slice(0, 60), open: true, chats: [] }))
+  saveOrg()
+}
+$('#newFolder').onclick = newFolder
+function folderMenu(fid, at) {
+  const f = org.folders.find(f => f.id === fid); if (!f) return
+  const m = $('#ctxMenu')
+  m.innerHTML = `<button data-fa="rename">${icon('edit')} rename</button><button data-fa="delete" class="del">${icon('x')} delete folder <small>keeps the chats</small></button>`
+  m.hidden = false
+  const r = at.getBoundingClientRect()
+  m.style.left = Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, r.right - m.offsetWidth)) + 'px'
+  m.style.top = Math.min(innerHeight - m.offsetHeight - 8, r.bottom + 4) + 'px'
+  m.onclick = async e => {
+    const a = e.target.closest('[data-fa]')?.dataset.fa; if (!a) return
+    m.hidden = true
+    if (a === 'rename') { const n = await askText('rename folder', { value: f.name }); if (n) { f.name = n.slice(0, 60); drawChats(); saveOrg() } }
+    if (a === 'delete') {
+      if (!confirm(`delete the folder "${f.name}"? its chats go back to the list.`)) return
+      flipChats(() => { if (org.order.length) org.order.unshift(...f.chats); org.folders.splice(org.folders.indexOf(f), 1) })
+      saveOrg()
+    }
+  }
+}
+addEventListener('pointerdown', e => { if (!e.target.closest('#ctxMenu')) $('#ctxMenu').hidden = true })
+
+// ---------------------------------------------------------------- drag a chat (or a folder) to move it: mouse drag, or long-press on a phone
+let drag = null, dropClick = false
+const chatList = $('#chatList')
+chatList.addEventListener('contextmenu', e => { if (e.target.closest('.chatItem, .fhead')) e.preventDefault() })
+chatList.addEventListener('pointerdown', e => {
+  const it = e.target.closest('.chatItem, .fhead')
+  if (!it || e.button > 0 || e.target.closest('[data-del], [data-fmenu]') || $('#chatSearch').value.trim()) return
+  const mouse = e.pointerType === 'mouse'
+  drag = { it, x: e.clientX, y: e.clientY, mouse, on: false, timer: mouse ? 0 : setTimeout(startDrag, 380) }
+})
+function startDrag() {
+  if (!drag || drag.on) return
+  const { it } = drag, r = it.getBoundingClientRect()
+  Object.assign(drag, { on: true, left: r.left, top: r.top, dx: drag.x - r.left, dy: drag.y - r.top, kind: it.classList.contains('fhead') ? 'folder' : 'chat' })
+  drag.ghost = it.cloneNode(true)
+  drag.ghost.classList.add('ghost')
+  Object.assign(drag.ghost.style, { width: r.width + 'px', left: r.left + 'px', top: r.top + 'px' })
+  document.body.append(drag.ghost)
+  it.classList.add('dragging'); document.body.classList.add('dragging-chat')
+  navigator.vibrate?.(12)
+  getSelection().removeAllRanges()
+}
+const clearMarks = () => { for (const el of chatList.querySelectorAll('.drop-before, .drop-after, .drop-into')) el.classList.remove('drop-before', 'drop-after', 'drop-into') }
+function moveDrag(x, y) {
+  drag.x = x; drag.y = y
+  drag.ghost.style.transform = `translate(${x - drag.dx - drag.left}px, ${y - drag.dy - drag.top}px) scale(1.03)`
+  clearMarks()
+  const lr = chatList.getBoundingClientRect()
+  drag.scroll = y < lr.top + 44 ? -1 : y > lr.bottom - 44 ? 1 : 0
+  if (drag.scroll && !drag.raf) {
+    const step = () => { if (!drag?.scroll) { if (drag) drag.raf = 0; return } chatList.scrollTop += drag.scroll * 7; drag.raf = requestAnimationFrame(step) }
+    drag.raf = requestAnimationFrame(step)
+  }
+  drag.target = null
+  const el = document.elementFromPoint(x, y)
+  if (!el || !chatList.contains(el)) return
+  if (drag.kind === 'folder') {
+    const h = el.closest('.folder')?.querySelector('.fhead')
+    if (!h || h === drag.it) return
+    const r = h.getBoundingClientRect(), after = y > r.top + r.height / 2
+    h.classList.add(after ? 'drop-after' : 'drop-before'); drag.target = { folder: h.dataset.fid, after }
+    return
+  }
+  const head = el.closest('.fhead'), empty = el.closest('.fempty')
+  if (head || empty) { const h = head || empty.closest('.folder').querySelector('.fhead'); h.classList.add('drop-into'); drag.target = { into: h.dataset.fid }; return }
+  // over a row, a label or a gap: the nearest chat decides, so a drop never lands somewhere surprising
+  let row = el.closest('.chatItem'), best = Infinity
+  if (!row) for (const r of chatList.querySelectorAll('.chatItem')) {
+    if (r === drag.it || r.closest('.folder:not(.open)')) continue
+    const b = r.getBoundingClientRect(), d = Math.abs(y - (b.top + b.height / 2))
+    if (d < best) { best = d; row = r }
+  }
+  if (!row || row === drag.it) return
+  const r = row.getBoundingClientRect(), after = y > r.top + r.height / 2
+  row.classList.add(after ? 'drop-after' : 'drop-before'); drag.target = { id: row.dataset.id, after }
+}
+function endDrag(drop) {
+  clearTimeout(drag.timer)
+  const d = drag
+  drag = null
+  if (!d.on) return
+  cancelAnimationFrame(d.raf); clearMarks()
+  d.ghost.remove(); d.it.classList.remove('dragging'); document.body.classList.remove('dragging-chat')
+  dropClick = true; setTimeout(() => { dropClick = false }, 0) // the click that ends a drag isn't a tap on the chat
+  const t = d.target
+  if (!drop || !t) return
+  if (d.kind === 'folder') {
+    const f = org.folders.find(f => f.id === d.it.dataset.fid)
+    flipChats(() => { org.folders.splice(org.folders.indexOf(f), 1); const i = org.folders.findIndex(g => g.id === t.folder); org.folders.splice(i + (t.after ? 1 : 0), 0, f) })
+  } else {
+    const id = d.it.dataset.id
+    flipChats(() => {
+      if (!org.order.length) org.order = looseOrder() // the first rearrange keeps everything else where it was
+      takeOut(id)
+      if (t.into) { const f = org.folders.find(f => f.id === t.into); f.chats.unshift(id); f.open = true }
+      else { const f = org.folders.find(f => f.chats.includes(t.id)), list = f ? f.chats : org.order; list.splice(list.indexOf(t.id) + (t.after ? 1 : 0), 0, id) }
+    })
+    if (t.into) say(`filed under ${org.folders.find(f => f.id === t.into).name}. look at you, organised ✧`)
+  }
+  saveOrg()
+}
+addEventListener('pointermove', e => {
+  if (!drag) return
+  if (!drag.on) {
+    const far = Math.hypot(e.clientX - drag.x, e.clientY - drag.y)
+    if (!drag.mouse) { if (far > 8) { clearTimeout(drag.timer); drag = null } return } // moved before the long-press: it's a scroll
+    if (far < 5) return
+    startDrag()
+  }
+  moveDrag(e.clientX, e.clientY)
+})
+addEventListener('touchmove', e => { if (drag?.on) e.preventDefault() }, { passive: false })
+addEventListener('pointerup', () => { if (drag) endDrag(true) })
+addEventListener('pointercancel', () => { if (drag) endDrag(false) })
 $('#chatList').addEventListener('click', async e => {
   const del = e.target.closest('[data-del]')
   if (del) {
@@ -408,8 +584,14 @@ $('#chatList').addEventListener('click', async e => {
     if (!confirm('delete this chat?')) return
     await getJ(`/api/chats/${del.dataset.del}`, { method: 'DELETE' })
     if (chat?.id === del.dataset.del) newChat()
+    takeOut(del.dataset.del); saveOrg()
     return refreshChats()
   }
+  if (dropClick) return
+  const more = e.target.closest('[data-fmenu]')
+  if (more) return folderMenu(more.dataset.fmenu, more)
+  const h = e.target.closest('.fhead')
+  if (h) { const f = org.folders.find(f => f.id === h.dataset.fid); f.open = !f.open; h.parentElement.classList.toggle('open', f.open); return saveOrg() }
   const b = e.target.closest('.chatItem')
   if (b) openChat(b.dataset.id)
 })
@@ -530,7 +712,7 @@ function drawCode() {
   document.body.classList.toggle('coding', on)
   $('#codeBtn').classList.toggle('on', on)
   $('#codeLabel').innerHTML = on ? `code <span class="sub">${esc(folderName(c.root))}</span>` : 'code'
-  input.placeholder = on ? `tell me what to build or change in ${folderName(c.root)}` : 'ask anything, or paste a screenshot'
+  input.placeholder = on ? `tell me what to build or change in ${folderName(c.root)}` : REMOTE ? 'ask anything, or attach a photo' : 'ask anything, or paste a screenshot'
 }
 const ago = t => { const s = (Date.now() - t) / 1000; return s < 90 ? 'just now' : s < 5400 ? `${Math.round(s / 60)} min ago` : s < 129600 ? `${Math.round(s / 3600)} h ago` : new Date(t).toLocaleDateString() }
 function drawCodePane() {
@@ -713,6 +895,7 @@ $('#srcTry').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preve
 
 // ---------------------------------------------------------------- attachments: paste, drop, pick, snip, PDFs
 const input = $('#input')
+if (touch) input.focus = () => {} // on a phone the keyboard comes up when you tap the box, not every time a chat opens
 function drawChips() {
   $('#chips').innerHTML = pending.map((a, i) => a.kind === 'image'
     ? `<div class="chip${a.loading ? ' loading' : ''}"><img src="${esc(a.url)}" alt=""><span class="lbl">${a.note ? esc(a.note) : 'image'}</span><button type="button" class="rm" data-rm="${i}" aria-label="remove">${icon('x')}</button></div>`
@@ -809,6 +992,7 @@ $('#attachBtn').onclick = () => $('#fileInput').click()
 $('#fileInput').onchange = e => { [...e.target.files].forEach(addFile); e.target.value = '' }
 let snipCtrl = null
 async function doSnip() {
+  if (REMOTE) return $('#fileInput').click() // the phone's camera and gallery stand in for snipping the PC's screen
   if (snipCtrl) { snipCtrl.abort(); return }
   snipCtrl = new AbortController()
   $('#snipBtn').classList.add('busy')
@@ -861,7 +1045,9 @@ async function reply({ extraSystem = '' } = {}) {
   renderLog()
   gen = { ctrl: new AbortController(), msg, phase: 'wait', start: Date.now() }
   setSending(true)
-  say(pick(HER.wait))
+  const ask = chat.messages.findLast(m => m.role === 'user') // her lines are about what you asked
+  const line = gen.line = (ev, extra) => quip(ev, { text: ask?.content, images: ask?.images?.length, ...extra })
+  say(line('wait') || pick(HER.wait))
   let thinkStart = 0
   const isC = modelOf(msg.model)?.kind === 'claude'
   try {
@@ -886,19 +1072,25 @@ async function reply({ extraSystem = '' } = {}) {
     }
     function onEvent(ev, d) {
       if (ev === 'think') {
-        if (!thinkStart) thinkStart = Date.now()
-        if (gen.phase !== 'think') say(pick(HER.thinking))
+        if (!thinkStart) thinkStart = gen.thinkStart = Date.now()
+        if (gen.phase !== 'think') say(line('thinking') || pick(HER.thinking))
         gen.phase = 'think'; msg.thinking += d.text; lastTok = Date.now()
       } else if (ev === 'delta') {
         if (thinkStart && !msg.thinkMs) msg.thinkMs = Date.now() - thinkStart
-        if (gen.phase !== 'answer') { say(pick(HER.answer)); msg.thinkOpen = false }
+        if (gen.phase !== 'answer') { say(line('answer') || pick(HER.answer)); msg.thinkOpen = false }
         gen.phase = 'answer'; msg.content += d.text; lastTok = Date.now()
       } else if (ev === 'trim') msg.content = msg.content.slice(0, -d.n)
       else if (ev === 'replace') msg.content = msg.content.slice(0, msg.content.length - d.from) + d.text
       else if (ev === 'step') {
         msg.steps[d.i] = d.step; gen.phase = 'tool'
         if (d.step.status === 'running' && CODE_SAY[d.step.name]) say(CODE_SAY[d.step.name](d.step.arg))
-        else if (d.step.status === 'running') say(d.step.name === 'image_search' ? pick(HER.pics) : d.step.name === 'web_search' ? pick(HER.search) : d.step.name === 'search_sources' ? 'checking your sources…' : `reading ${d.step.arg || 'a page'}…`)
+        else if (d.step.status === 'running') {
+          const a = d.step.arg || ''
+          say(d.step.name === 'image_search' ? line('pics', { query: a }) || pick(HER.pics)
+            : d.step.name === 'web_search' ? line('search', { query: a }) || pick(HER.search)
+            : d.step.name === 'search_sources' ? line('sources') || 'checking your sources…'
+            : line('reading', { page: a }) || `reading ${a || 'a page'}…`)
+        }
       } else if (ev === 'note') chat.messages.splice(chat.messages.indexOf(msg), 0, { role: 'note', content: d.text, error: true })
       else if (ev === 'claude') chat.claude = { ...chat.claude, sid: d.sid, ctx: d.ctx, window: d.window || chat.claude?.window, cost: (chat.claude?.cost || 0) + (d.cost || 0) }
       else if (ev === 'code') { msg.changed = d.changed; if (d.changed?.length) say(`touched ${d.changed.length} file${d.changed.length === 1 ? '' : 's'}. check my work ⌨`) }
@@ -906,11 +1098,12 @@ async function reply({ extraSystem = '' } = {}) {
       else if (ev === 'error') msg.error = d.text
       if (ev === 'note') renderLog(); else renderLive()
     }
-    if (msg.error) { say(pick(HER.error)); setMood('worried', 6000) }
-    else { say(pick(HER.done)); setMood('happy') }
+    const web = msg.steps.some(s => s?.name === 'web_search')
+    if (msg.error) { say(line('error') || pick(HER.error)); setMood('worried', 6000) }
+    else { say((web && Math.random() < 0.5 && line('doneWeb')) || line('done') || pick(HER.done)); setMood('happy') }
   } catch (e) {
-    if (e.name === 'AbortError') { msg.stopped = true; say(pick(HER.stop)) }
-    else { msg.error = String(e.message || e); say(pick(HER.error)); setMood('worried', 6000) }
+    if (e.name === 'AbortError') { msg.stopped = true; say(line('stop') || pick(HER.stop)) }
+    else { msg.error = String(e.message || e); say(line('error') || pick(HER.error)); setMood('worried', 6000) }
   } finally {
     if (thinkStart && !msg.thinkMs) msg.thinkMs = Date.now() - thinkStart
     msg.ms ||= Date.now() - msg.time
@@ -948,19 +1141,20 @@ function ding() {
 // ---------------------------------------------------------------- select text in an answer -> quick follow-ups
 const selMenu = $('#selMenu')
 let selText = ''
-document.addEventListener('mouseup', e => {
-  if (e.target.closest('#selMenu')) return
-  setTimeout(() => {
-    const s = getSelection(), t = s.toString().trim()
-    const inAnswer = s.anchorNode && s.anchorNode.parentElement?.closest('.msg.assistant .body')
-    if (!t || !inAnswer || t.length < 2) { selMenu.hidden = true; return }
-    selText = t.slice(0, 1500)
-    const r = s.getRangeAt(0).getBoundingClientRect()
-    selMenu.hidden = false
-    selMenu.style.left = Math.max(8, Math.min(innerWidth - selMenu.offsetWidth - 8, r.left + r.width / 2 - selMenu.offsetWidth / 2)) + 'px'
-    selMenu.style.top = Math.max(8, r.top - selMenu.offsetHeight - 8) + 'px'
-  })
-})
+function checkSelection() {
+  const s = getSelection(), t = s.toString().trim()
+  const inAnswer = s.anchorNode && s.anchorNode.parentElement?.closest('.msg.assistant .body')
+  if (!t || !inAnswer || t.length < 2) { selMenu.hidden = true; return }
+  selText = t.slice(0, 1500)
+  const r = s.getRangeAt(0).getBoundingClientRect()
+  selMenu.hidden = false
+  selMenu.style.left = Math.max(8, Math.min(innerWidth - selMenu.offsetWidth - 8, r.left + r.width / 2 - selMenu.offsetWidth / 2)) + 'px'
+  // on a touch screen the system's copy/paste bar sits above the selection, so go below it
+  selMenu.style.top = (touch ? Math.min(innerHeight - selMenu.offsetHeight - 8, r.bottom + 34) : Math.max(8, r.top - selMenu.offsetHeight - 8)) + 'px'
+}
+document.addEventListener('mouseup', e => { if (!e.target.closest('#selMenu')) setTimeout(checkSelection) })
+let selWait = 0
+if (touch) document.addEventListener('selectionchange', () => { clearTimeout(selWait); selWait = setTimeout(checkSelection, 450) })
 selMenu.onclick = e => {
   const k = e.target.closest('[data-sel]')?.dataset.sel
   if (!k) return
@@ -987,7 +1181,16 @@ function openDrawer(tab) {
   if (on === 'notes') drawNotes()
   if (on === 'map') drawMaps()
 }
-$('#drawerBtn').onclick = () => { if ($('#drawer').hidden) openDrawer(); else { $('#drawer').hidden = true; $('#drawerBtn').classList.remove('on') } }
+// on a phone the study tools are a sheet over everything: let it slide away instead of vanishing
+function closeDrawer() {
+  const d = $('#drawer')
+  $('#drawerBtn').classList.remove('on')
+  if (d.hidden) return
+  if (!matchMedia('(max-width: 860px)').matches) { d.hidden = true; return }
+  d.classList.add('closing')
+  setTimeout(() => { d.hidden = true; d.classList.remove('closing') }, 190)
+}
+$('#drawerBtn').onclick = () => { if ($('#drawer').hidden) openDrawer(); else closeDrawer() }
 $('.tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) openDrawer(b.dataset.tab) }
 
 // tutor
@@ -1197,7 +1400,7 @@ function viewNote(n) {
   hydrate(v)
   $('#nvClose').onclick = () => { v.hidden = true }
   $('#nvCopy').onclick = () => { navigator.clipboard.writeText(n.markdown); toast('copied') }
-  $('#nvSave').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([`# ${n.title}\n\n${n.markdown}`], { type: 'text/markdown' })); a.download = n.title.replace(/[^\w -]+/g, '').slice(0, 60) + '.md'; a.click() }
+  $('#nvSave').onclick = () => download(new Blob([`# ${n.title}\n\n${n.markdown}`], { type: 'text/markdown' }), n.title.replace(/[^\w -]+/g, '').slice(0, 60) + '.md')
   $('#nvCards').onclick = () => makeCards({ source: n.markdown })
   $('#nvDel').onclick = () => { if (!confirm('delete this note?')) return; notes.splice(notes.indexOf(n), 1); saveNotes(); v.hidden = true; drawNotes() }
   drawNotes()
@@ -1242,6 +1445,53 @@ setInterval(() => {
   drawPomo()
 }, 500)
 
+// ---------------------------------------------------------------- the phone: chats slide in from the side, back closes things
+const setSide = on => document.body.classList.toggle('side-open', on)
+$('#sideBtn').onclick = () => setSide(true)
+$('#scrim').onclick = () => setSide(false)
+$('#chatList').addEventListener('click', e => { if (!e.target.closest('[data-del]')) setSide(false) })
+$('#newChat').addEventListener('click', () => setSide(false))
+$('#drawerClose').onclick = closeDrawer
+// swipe the chats panel back to the left to close it
+{
+  const side = $('#side')
+  let sx = 0, sy = 0, dx = 0, on = false
+  side.addEventListener('touchstart', e => { if (!document.body.classList.contains('side-open') || drag) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; dx = 0; on = false }, { passive: true })
+  side.addEventListener('touchmove', e => {
+    if (drag?.on || !document.body.classList.contains('side-open')) return
+    const mx = e.touches[0].clientX - sx, my = e.touches[0].clientY - sy
+    if (!on && mx < -10 && Math.abs(mx) > Math.abs(my) * 1.5) { on = true; side.classList.add('swiping') }
+    if (on) { dx = Math.min(0, mx); side.style.transform = `translateX(${dx}px)` }
+  }, { passive: true })
+  side.addEventListener('touchend', () => {
+    if (!on) return
+    side.classList.remove('swiping'); side.style.transform = ''
+    if (dx < -side.offsetWidth * 0.28) setSide(false)
+    on = false
+  })
+}
+if (PHONE) $('#phoneBtn').onclick = () => PHONE.connection()
+if (REMOTE) {
+  const b = $('#empty [data-start="snip"]')
+  b.innerHTML = `${icon('image')}<span><b>send a photo</b><small>the problem, a slide, your notes. camera or gallery</small></span>`
+  $('#input').placeholder = 'ask anything, or attach a photo'
+  $('#empty p').textContent = "snap a homework problem, a slide, a diagram, whatever's kicking your ass. i'll explain it and point at the exact bits."
+}
+// the Android back button: close the topmost thing; false when there's nothing left to close
+window.lilithBack = () => {
+  const dlg = document.querySelector('dialog[open]')
+  if (dlg) { dlg.close(); return true }
+  if (!$('#lightbox').hidden) { $('#lightbox').hidden = true; return true }
+  if (!$('#searchView').hidden) { if (!$('#svReader').hidden) { $('#svReader').hidden = true; $('#svResults').hidden = false } else closeSearch(); return true }
+  if (!$('#mapView').hidden) { closeMap(); return true }
+  if (!$('#ctxMenu').hidden) { $('#ctxMenu').hidden = true; return true }
+  if (!selMenu.hidden || !$('#modelMenu').hidden) { selMenu.hidden = true; $('#modelMenu').hidden = true; return true }
+  if (document.body.classList.contains('side-open')) { setSide(false); return true }
+  if (!$('#noteView').hidden && !$('#drawer').hidden) { $('#noteView').hidden = true; return true }
+  if (!$('#drawer').hidden) { $('#drawerClose').click(); return true }
+  return false
+}
+
 // ---------------------------------------------------------------- empty-screen starters, keys
 $('#empty').onclick = e => {
   const b = e.target.closest('[data-start]'); if (!b) return
@@ -1257,7 +1507,7 @@ addEventListener('keydown', e => {
     if (!$('#searchView').hidden) { if (!$('#svReader').hidden) { $('#svReader').hidden = true; $('#svResults').hidden = false; return $('#svInput').focus() } return closeSearch() }
     if (!$('#mapView').hidden) return closeMap()
     if (listenCtrl) return listenCtrl.abort()
-    if (speechSynthesis.speaking) return speechSynthesis.cancel()
+    if (window.speechSynthesis?.speaking) return speechSynthesis.cancel()
     if (snipCtrl) return snipCtrl.abort()
     if (gen) return stop()
     selMenu.hidden = true; $('#modelMenu').hidden = true
@@ -1313,6 +1563,12 @@ function plainSpeech(md) {
     .replace(/^#+\s*/gm, '').replace(/[*_`>|#]/g, '').replace(/\s+/g, ' ').trim()
 }
 function speak(md, btn) {
+  if (PHONE) { // the WebView has no voices: the phone's own text-to-speech reads it
+    if (PHONE.speaking()) { PHONE.stopSpeaking(); return }
+    PHONE.speak(plainSpeech(md))
+    if (btn) { btn.textContent = 'stop reading'; let n = 0; const w = setInterval(() => { if (++n > 3 && !PHONE.speaking()) { clearInterval(w); btn.textContent = 'read aloud' } }, 400) }
+    return say('fine, i\'ll read it to you. like a bedtime story ☾')
+  }
   if (speechSynthesis.speaking) { speechSynthesis.cancel(); return }
   const u = new SpeechSynthesisUtterance(plainSpeech(md))
   const voices = speechSynthesis.getVoices()
@@ -1322,9 +1578,10 @@ function speak(md, btn) {
   speechSynthesis.speak(u)
   say('fine, i\'ll read it to you. like a bedtime story ☾')
 }
-speechSynthesis.getVoices() // loads the list early
+window.speechSynthesis?.getVoices() // loads the list early
 let rec = null
 function setupMic() {
+  if (REMOTE) return // the phone's keyboard has its own voice typing; the PC's microphone stays the PC's
   if (window.lilithApp?.standalone) return setupDictation()
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition
   if (!SR) return
@@ -1849,7 +2106,9 @@ function svgDoc(theme) {
   const L = layoutMap(mv.map.root, mv.collapsed), pad = 40
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${L.width + pad * 2}" height="${L.height + pad * 2}" viewBox="${-pad} ${-pad} ${L.width + pad * 2} ${L.height + pad * 2}"><rect x="${-pad}" y="${-pad}" width="100%" height="100%" fill="${theme === 'light' ? '#fff' : '#0e0a13'}"/>${mapSvg(L, { theme, links: mv.links ? mv.map.links : null })}</svg>`
 }
-const download = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000) }
+const download = (blob, name) => {
+  if (PHONE) { const r = new FileReader(); r.onload = () => PHONE.save(String(r.result).split(',')[1], name, blob.type || 'application/octet-stream'); return r.readAsDataURL(blob) }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000) }
 const fileName = s => String(s || 'lilith').replace(/[^\w \-().,]+/g, '').trim().slice(0, 70) || 'lilith'
 $('#mvSvg').onclick = () => { download(new Blob([svgDoc('dark')], { type: 'image/svg+xml' }), fileName(mv.map.title) + '.svg'); toast('SVG saved to your Downloads') }
 $('#mvPng').onclick = async () => {
@@ -2297,18 +2556,21 @@ async function exportPack() {
 async function boot() {
   try { Object.assign(S, await getJ('/api/state')) } catch (e) { toast(`can't reach the lilith server: ${e.message}`, true); return }
   drawModel(); drawTop(); drawStudy(); pomoReset(); drawQuiz(); loadSources()
-  await Promise.all([loadDecks(), loadNotes(), loadMaps(), loadStats()])
+  await Promise.all([loadDecks(), loadNotes(), loadMaps(), loadStats(), loadOrg()])
   drawStatus(); setupMic()
   const due = decks.reduce((a, d) => a + dueCards(d).length, 0)
   chat = blankChat(); renderLog(); drawChats()
   const open = /^#chat=([\w-]+)/.exec(location.hash)?.[1] // #chat=<id> opens a chat (#drawer=cards opens a study tab)
   if (open) await openChat(open)
   if (/drawer=(\w+)/.test(location.hash)) openDrawer(/drawer=(\w+)/.exec(location.hash)[1])
-  say(due ? `${due} flashcards are due. don't make me nag ✧` : pick(HER.hello))
+  const recent = JSON.parse(localStorage.getItem('lilith.greeted') || '[]')
+  const hello = due ? `${due} flashcards are due. don't make me nag ✧` : greet({ extra: HER.hello.filter(l => !REMOTE || !/snip/.test(l)), recent })
+  localStorage.setItem('lilith.greeted', JSON.stringify([hello, ...recent].slice(0, 8)))
+  say(hello)
   // don't steal focus from something opened while we were loading (search, a map, a dialog)
   if ($('#searchView').hidden && $('#mapView').hidden && !document.querySelector('dialog[open]')) input.focus()
   // the window keeps this open: the server quits shortly after the last window closes
-  new EventSource('/api/alive')
+  if (!REMOTE) new EventSource('/api/alive')
   // ollama may still be waking up: refresh the model list a few times
   for (let k = 0; k < 6 && !S.ollama; k++) { await sleep(5000); try { const st = await getJ('/api/state'); S.models = st.models; S.ollama = st.ollama; S.engine = st.engine; drawModel(); drawStatus() } catch {} }
 }

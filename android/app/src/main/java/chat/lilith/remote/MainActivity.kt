@@ -8,7 +8,31 @@ import android.os.Bundle
 import android.text.method.LinkMovementMethod
 import android.util.TypedValue
 import android.widget.TextView
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.ContentValues
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.speech.tts.TextToSpeech
+import android.util.Base64
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.core.content.FileProvider
+import java.io.File
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -21,404 +45,447 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.BaselineShift
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.res.ResourcesCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
-import io.noties.markwon.Markwon
-import io.noties.markwon.ext.strikethrough.StrikethroughPlugin
-import io.noties.markwon.ext.tables.TablePlugin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.DateFormat
+import java.util.Calendar
 import java.util.Date
+import kotlin.random.Random
 
-private val Dark = darkColorScheme(
-    primary = Color(0xFFD7A6F0),
-    onPrimary = Color(0xFF2B0F3A),
-    primaryContainer = Color(0xFF4A2A5E),
-    onPrimaryContainer = Color(0xFFF3DDFF),
-    secondaryContainer = Color(0xFF2E2736),
-    background = Color(0xFF141118),
-    surface = Color(0xFF141118),
-    surfaceContainer = Color(0xFF1D1922),
-    surfaceContainerHigh = Color(0xFF26212C),
-    onSurface = Color(0xFFEAE1EE),
-    onSurfaceVariant = Color(0xFFB8AEBF),
-    error = Color(0xFFFF8A8A),
+// the desktop app's palette (desktop/public/style.css), candlelit, not neon
+object L {
+    val bg = Color(0xFF09070C); val panel = Color(0xFF0F0B14); val bubble = Color(0xFF171120); val raise = Color(0xFF1F1829)
+    val line = Color(0xFF241C2E); val faint = Color(0xFF33283F)
+    val bone = Color(0xFFE9E1EE); val bright = Color(0xFFFFF7FA); val dim = Color(0xFFB0A3BC); val mute = Color(0xFF9A8CA9)
+    val rose = Color(0xFFE8336F); val wine = Color(0xFF6E1233); val blood = Color(0xFFFF3D63)
+    val lilac = Color(0xFFB49CF0); val gold = Color(0xFFD4B06F); val teal = Color(0xFF7FD6E8)
+    val code = Color(0xFFC8B6FF); val codeBg = Color(0xFF110B16)
+    val lavender = Color(0xFFA98BFF)
+}
+
+val Display = FontFamily(
+    Font(R.font.cormorant_600_italic, FontWeight.SemiBold, FontStyle.Italic),
+    Font(R.font.cormorant_700, FontWeight.Bold),
+)
+
+/** the accent she wears: rose, or lavender for Claude (like the desktop) */
+val LocalAccent = staticCompositionLocalOf { L.rose }
+fun Color.over(base: Color, k: Float) = copy(alpha = k).compositeOver(base)
+
+private fun scheme(accent: Color, ink: Color) = darkColorScheme(
+    primary = accent, onPrimary = ink,
+    primaryContainer = L.raise, onPrimaryContainer = L.bright,
+    secondaryContainer = accent.over(L.raise, .14f), onSecondaryContainer = L.bright,
+    background = L.bg, onBackground = L.bone,
+    surface = L.panel, onSurface = L.bone, onSurfaceVariant = L.dim,
+    surfaceContainerLowest = L.bg, surfaceContainerLow = L.panel, surfaceContainer = L.panel,
+    surfaceContainerHigh = L.raise, surfaceContainerHighest = L.raise,
+    outline = L.faint, outlineVariant = L.line,
+    error = L.blood, errorContainer = L.wine, onErrorContainer = L.bright,
+    inverseSurface = L.raise, inverseOnSurface = L.bright,
 )
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = Dark) {
-                val vm: ChatModel = viewModel()
-                var setup by remember { mutableStateOf(!vm.paired) }
-                if (setup) PairScreen(vm, canCancel = vm.paired) { setup = false }
-                else ChatScreen(vm) { setup = true }
+            val vm: ChatModel = viewModel()
+            val accent = if (vm.lavender) L.lavender else L.rose
+            val ink = if (vm.lavender) Color(0xFF120A24) else Color(0xFF1A0610)
+            val ctx = LocalContext.current
+            val her = remember { HerState(Her(ctx.applicationContext), vm) }
+            LaunchedEffect(Unit) { while (true) { her.tick(); delay(90) } }
+            CompositionLocalProvider(LocalAccent provides accent) {
+                MaterialTheme(colorScheme = scheme(accent, ink)) {
+                    var setup by remember { mutableStateOf(!vm.paired) }
+                    if (setup) PairScreen(vm, her, canCancel = vm.paired) { setup = false }
+                    else WebScreen(vm) { setup = true }
+                }
             }
         }
     }
 }
 
+// ---------------------------------------------------------------- her, ticking like the desktop's herTick()
+class HerState(val her: Her, private val vm: ChatModel) {
+    val bmp: Bitmap = Bitmap.createBitmap(her.w, her.h, Bitmap.Config.ARGB_8888)
+    var frame by mutableIntStateOf(0)
+        private set
+    var shown by mutableIntStateOf(0)
+        private set
+    private var t = 0
+    private var blink = 0
+    private var said = ""
+
+    fun tick() {
+        t++
+        val now = System.currentTimeMillis()
+        if (now > vm.moodUntil && !vm.generating) vm.mood = if (now - vm.lastAct > 180_000) "sleepy" else "calm"
+        val last = vm.messages.lastOrNull()
+        if (vm.generating && vm.mood != "worried") vm.mood = if (last != null && last.content.isEmpty() && last.thinking.isNotEmpty()) "thinking" else "calm"
+        if (blink > 0) blink-- else if (Random.nextDouble() < 0.02) blink = 3
+        val mood = vm.mood
+        her.tick(t, mood)
+        var eyes = "open"; var mouth = "rest"
+        if (mood == "happy") mouth = "closed"
+        if (mood == "patted") { eyes = "squint"; mouth = "closed" }
+        if (mood == "thinking") eyes = if ((t / 20) % 2 == 1) "half" else "open"
+        if (mood == "sleepy") { eyes = "closed"; mouth = "closed" }
+        if (blink > 0 && eyes != "squint") eyes = if (blink == 2) "half" else "closed"
+        if (vm.generating && now - vm.lastTok < 450) mouth = listOf("open", "wide", "closed", "open")[(t / 2) % 4]
+        her.frame(t, eyes, mouth, if (mood == "thinking") "calm" else mood, if (vm.lavender) "lavender" else "", bmp)
+        if (vm.speech != said) { said = vm.speech; shown = 0 }
+        if (shown < said.length) shown = minOf(said.length, shown + 2)
+        if (!vm.generating && mood != "sleepy" && now - vm.lastAct > 90_000 && Random.nextDouble() < 0.002) vm.say("idle")
+        frame++
+    }
+
+    fun pat() { vm.setMood("patted", 2500); vm.say("pat"); vm.lastAct = System.currentTimeMillis() }
+    fun wake() { vm.lastAct = System.currentTimeMillis(); if (vm.mood == "sleepy") { vm.mood = "calm"; vm.say("wake") } }
+}
+
+/** her, drawn pixel-sharp. head = just her face, for small spots */
 @Composable
-fun PairScreen(vm: ChatModel, canCancel: Boolean, done: () -> Unit) {
+fun HerPicture(her: HerState, modifier: Modifier, head: Boolean = false) {
+    val img = remember { her.bmp.asImageBitmap() }
+    Canvas(modifier.clickable(remember { MutableInteractionSource() }, null) { her.pat() }) {
+        her.frame
+        val (src, srcSize) = if (head) IntOffset(10, 8) to IntSize(44, 44) else IntOffset.Zero to IntSize(her.her.w, her.her.h)
+        drawImage(img, src, srcSize, IntOffset.Zero, IntSize(size.width.toInt(), size.height.toInt()), filterQuality = FilterQuality.None)
+    }
+}
+
+fun arch(bottom: Dp) = RoundedCornerShape(CornerSize(50), CornerSize(50), CornerSize(bottom), CornerSize(bottom))
+
+/** the gothic arched window she lives in */
+@Composable
+fun Altar(her: HerState, width: Dp) {
+    val accent = LocalAccent.current
+    val shape = arch(10.dp)
+    Box(
+        Modifier.border(1.dp, accent.over(L.bg, .18f), arch(14.dp)).padding(5.dp)
+            .width(width).aspectRatio(her.her.w / her.her.h.toFloat())
+            .clip(shape).border(1.dp, accent.copy(alpha = .45f).compositeOver(L.faint), shape),
+    ) {
+        HerPicture(her, Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.7f to Color.Transparent, 1f to L.bg.copy(alpha = .6f))))
+    }
+}
+
+@Composable
+fun Speech(her: HerState, vm: ChatModel, modifier: Modifier = Modifier) {
+    Surface(modifier, color = L.bubble, shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, L.line)) {
+        Text(vm.speech.take(her.shown), Modifier.padding(horizontal = 13.dp, vertical = 10.dp).defaultMinSize(minHeight = 22.dp),
+            fontFamily = Display, fontStyle = FontStyle.Italic, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 21.sp, color = L.bone)
+    }
+}
+
+@Composable
+fun Wordmark(size: Int) {
+    val accent = LocalAccent.current
+    Text(buildAnnotatedString {
+        append("lilith")
+        withStyle(SpanStyle(color = accent, fontWeight = FontWeight.SemiBold, fontSize = (size * .55f).sp, baselineShift = BaselineShift(.55f))) { append("†") }
+    }, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = size.sp, lineHeight = (size * .95f).sp, color = L.bright, letterSpacing = (-0.03).em)
+}
+
+@Composable
+fun Label(text: String, modifier: Modifier = Modifier) =
+    Text(text, modifier, fontFamily = Display, fontStyle = FontStyle.Italic, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = L.mute)
+
+@Composable
+fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = LocalAccent.current.copy(alpha = .55f).compositeOver(L.faint), unfocusedBorderColor = L.faint,
+    focusedContainerColor = L.bubble, unfocusedContainerColor = L.bubble,
+    focusedLabelColor = LocalAccent.current, unfocusedLabelColor = L.mute, cursorColor = LocalAccent.current,
+    focusedTextColor = L.bright, unfocusedTextColor = L.bone, focusedPlaceholderColor = L.mute, unfocusedPlaceholderColor = L.mute,
+)
+
+// ---------------------------------------------------------------- pairing
+@Composable
+fun PairScreen(vm: ChatModel, her: HerState, canCancel: Boolean, done: () -> Unit) {
     var addr by remember { mutableStateOf(vm.address) }
     var tok by remember { mutableStateOf(vm.token) }
     if (canCancel) BackHandler { done() }
-    Surface(Modifier.fillMaxSize()) {
+    Surface(Modifier.fillMaxSize(), color = L.bg) {
         Column(
-            Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(24.dp),
-            verticalArrangement = Arrangement.Center,
+            Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
+            verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("lilith", fontSize = 40.sp, fontStyle = FontStyle.Italic, fontFamily = FontFamily.Serif, color = MaterialTheme.colorScheme.primary)
-            Text("chat with lilith on your PC", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(28.dp))
+            Altar(her, 104.dp)
+            Spacer(Modifier.height(14.dp))
+            Speech(her, vm, Modifier.widthIn(max = 280.dp))
+            Spacer(Modifier.height(18.dp))
+            Wordmark(64)
+            Text("chat with lilith on your PC", color = L.dim, fontSize = 15.sp)
+            Spacer(Modifier.height(24.dp))
             OutlinedTextField(
-                addr, { addr = it }, Modifier.fillMaxWidth(), singleLine = true,
+                addr, { addr = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(12.dp), colors = fieldColors(),
                 label = { Text("PC address") }, placeholder = { Text("100.x.y.z:7478") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
             )
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
-                tok, { tok = it }, Modifier.fillMaxWidth(), singleLine = true,
+                tok, { tok = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(12.dp), colors = fieldColors(),
                 label = { Text("Token") }, placeholder = { Text("abcd-efgh-…") },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             Text(
                 "On the PC, run  npm run remote  in the lilith-chat folder. It prints the address and token. " +
                     "Use the Tailscale address (100.…) to reach it from anywhere.",
-                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp, color = L.mute,
             )
-            vm.status?.let { Spacer(Modifier.height(12.dp)); Text(it, color = MaterialTheme.colorScheme.error, fontSize = 14.sp) }
+            vm.status?.let { Spacer(Modifier.height(12.dp)); Text(it, color = L.blood, fontSize = 14.sp) }
             Spacer(Modifier.height(20.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = { vm.pair(addr, tok) { if (it) done() } }, enabled = !vm.connecting && addr.isNotBlank() && tok.isNotBlank()) {
-                    Text(if (vm.connecting) "connecting…" else "Connect")
-                }
-                if (canCancel) TextButton(onClick = done) { Text("Cancel") }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Button(
+                    onClick = { vm.pair(addr, tok) { if (it) done() } }, enabled = !vm.connecting && addr.isNotBlank() && tok.isNotBlank(),
+                    shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).height(48.dp),
+                    colors = ButtonDefaults.buttonColors(disabledContainerColor = L.raise, disabledContentColor = L.mute),
+                ) { Text(if (vm.connecting) "connecting…" else "Connect", fontWeight = FontWeight.SemiBold) }
+                if (canCancel) TextButton(onClick = done) { Text("Cancel", color = L.dim) }
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+// ---------------------------------------------------------------- lilith herself, from the PC
+/** the desktop app's own page, served by the PC through the remote port: every feature, always in step with the PC */
+@SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun ChatScreen(vm: ChatModel, openSetup: () -> Unit) {
-    val drawer = rememberDrawerState(DrawerValue.Closed)
-    val scope = rememberCoroutineScope()
-    val snack = remember { SnackbarHostState() }
-    LaunchedEffect(vm.toast) { vm.toast?.let { snack.showSnackbar(it); vm.toast = null } }
-    BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
+fun WebScreen(vm: ChatModel, openSetup: () -> Unit) {
+    val ctx = LocalContext.current
+    val activity = ctx as ComponentActivity
+    val base = remember(vm.address) { Api(vm.address, vm.token).base }
+    var failed by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    val picker = remember { FilePicker(activity) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { picker.done(it.resultCode, it.data) }
+    val bridge = remember { Bridge(activity, openSetup) }
+    DisposableEffect(Unit) { onDispose { bridge.close() } }
 
-    ModalNavigationDrawer(drawerState = drawer, drawerContent = {
-        ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.surfaceContainer) {
-            Column(Modifier.fillMaxHeight().padding(vertical = 12.dp)) {
-                Text("lilith", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), fontSize = 28.sp, fontStyle = FontStyle.Italic, fontFamily = FontFamily.Serif, color = MaterialTheme.colorScheme.primary)
-                NavigationDrawerItem(
-                    label = { Text("New chat") }, selected = false, icon = { Icon(Icons.Default.Add, null) },
-                    onClick = { vm.newChat(); scope.launch { drawer.close() } }, modifier = Modifier.padding(horizontal = 12.dp),
-                )
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                LazyColumn(Modifier.weight(1f)) {
-                    items(vm.chats, key = { it.id }) { c ->
-                        var menu by remember { mutableStateOf(false) }
-                        Box {
-                            NavigationDrawerItem(
-                                label = {
-                                    Column {
-                                        Text(c.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(c.updated)) + " · " + c.model.substringAfterLast('/'), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                                    }
-                                },
-                                selected = c.id == vm.chatId,
-                                onClick = { vm.open(c.id); scope.launch { drawer.close() } },
-                                badge = { IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "more") } },
-                                modifier = Modifier.padding(horizontal = 12.dp),
-                            )
-                            DropdownMenu(menu, { menu = false }) {
-                                DropdownMenuItem(text = { Text("Delete") }, leadingIcon = { Icon(Icons.Default.Delete, null) }, onClick = { menu = false; vm.delete(c.id) })
-                            }
+    val web = remember {
+        CookieManager.getInstance().apply {
+            setAcceptCookie(true)
+            setCookie(base, "lilith_token=${Uri.encode(vm.token)}; path=/")
+            flush()
+        }
+        WebView(activity).apply {
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT) // wrap_content gives the page a tiny viewport
+            setBackgroundColor(L.bg.toArgb())
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            settings.setSupportMultipleWindows(true)
+            settings.javaScriptCanOpenWindowsAutomatically = true
+            settings.allowFileAccess = false
+            addJavascriptInterface(bridge, "LilithAndroid")
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
+                    if (req.url.toString().startsWith(base)) return false
+                    openOutside(activity, req.url); return true
+                }
+                override fun onPageFinished(view: WebView, url: String) { loading = false }
+                override fun onReceivedError(view: WebView, req: WebResourceRequest, err: WebResourceError) {
+                    if (req.isForMainFrame) failed = "can't reach lilith on the PC (${err.description})"
+                }
+                override fun onReceivedHttpError(view: WebView, req: WebResourceRequest, res: WebResourceResponse) {
+                    if (req.isForMainFrame) failed = if (res.statusCode == 401) "wrong token: check it in Connection" else "the PC answered ${res.statusCode}"
+                }
+            }
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(view: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                    pick.launch(picker.start(cb, params)); return true
+                }
+                // window.open: links leave for the browser
+                override fun onCreateWindow(view: WebView, dialog: Boolean, gesture: Boolean, msg: android.os.Message): Boolean {
+                    val catcher = WebView(activity).apply {
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean { openOutside(activity, r.url); v.destroy(); return true }
                         }
                     }
+                    (msg.obj as WebView.WebViewTransport).webView = catcher
+                    msg.sendToTarget(); return true
                 }
-                HorizontalDivider()
-                NavigationDrawerItem(
-                    label = { Text("Connection") }, selected = false, icon = { Icon(Icons.Default.Settings, null) },
-                    onClick = { scope.launch { drawer.close() }; openSetup() }, modifier = Modifier.padding(horizontal = 12.dp),
-                )
             }
-        }
-    }) {
-        Scaffold(
-            snackbarHost = { SnackbarHost(snack) },
-            topBar = {
-                TopAppBar(
-                    navigationIcon = { IconButton(onClick = { vm.refresh(); scope.launch { drawer.open() } }) { Icon(Icons.Default.Menu, "chats") } },
-                    title = { ModelPicker(vm) },
-                    actions = {
-                        WebPicker(vm)
-                        IconButton(onClick = { vm.newChat() }) { Icon(Icons.Default.Edit, "new chat") }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-                )
-            },
-            bottomBar = { Composer(vm) },
-        ) { pad ->
-            Column(Modifier.padding(pad).fillMaxSize()) {
-                vm.status?.let {
-                    Surface(color = MaterialTheme.colorScheme.errorContainer.copy(alpha = .35f), modifier = Modifier.fillMaxWidth().clickable { vm.refresh() }) {
-                        Text("$it  (tap to retry)", Modifier.padding(12.dp), fontSize = 13.sp)
-                    }
-                }
-                Log(vm, Modifier.weight(1f))
-            }
+            loadUrl("$base/")
         }
     }
-}
-
-@Composable
-fun ModelPicker(vm: ChatModel) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.refresh(); open = true }.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(vm.modelInfo()?.short ?: vm.model.ifEmpty { "pick a model" }, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 17.sp, modifier = Modifier.weight(1f, fill = false))
-            Icon(Icons.Default.ArrowDropDown, null)
-        }
-        DropdownMenu(open, { open = false }) {
-            for (kind in listOf("ollama", "llama", "claude")) {
-                val ms = vm.models.filter { it.kind == kind }
-                if (ms.isEmpty()) continue
-                Text(kind, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-                for (m in ms) DropdownMenuItem(
-                    text = {
-                        Column {
-                            Text(m.short)
-                            val tags = listOfNotNull(m.params.takeIf { it.isNotEmpty() }, "vision".takeIf { m.vision }, "thinking".takeIf { "thinking" in m.caps }, "tools".takeIf { "tools" in m.caps })
-                            if (tags.isNotEmpty()) Text(tags.joinToString(" · "), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    },
-                    trailingIcon = { if (m.name == vm.model) Icon(Icons.Default.Check, null) },
-                    onClick = { vm.pickModel(m.name); open = false },
-                )
-            }
-            if (vm.models.isEmpty()) DropdownMenuItem(text = { Text("no models (is the PC reachable?)") }, onClick = { open = false })
-        }
+    DisposableEffect(Unit) { onDispose { web.destroy() } }
+    BackHandler {
+        web.evaluateJavascript("window.lilithBack ? window.lilithBack() : false") { closed -> if (closed != "true") activity.moveTaskToBack(true) }
     }
-}
 
-@Composable
-fun WebPicker(vm: ChatModel) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }) {
-            Icon(if (vm.webShown == "off") Icons.Default.CloudOff else Icons.Default.Public, "web search",
-                tint = if (vm.webShown == "always") MaterialTheme.colorScheme.primary else LocalContentColor.current)
-        }
-        DropdownMenu(open, { open = false }) {
-            for ((mode, label) in listOf("auto" to "Web: model decides", "always" to "Web: search every message", "off" to "Web: off")) {
-                DropdownMenuItem(text = { Text(label) }, trailingIcon = { if (vm.webShown == mode) Icon(Icons.Default.Check, null) }, onClick = { vm.pickWeb(mode); open = false })
-            }
-        }
-    }
-}
-
-@Composable
-fun Log(vm: ChatModel, modifier: Modifier) {
-    val list = rememberLazyListState()
-    val last = vm.messages.lastOrNull()
-    // follow the reply as it streams in
-    LaunchedEffect(vm.messages.size, last?.content?.length, last?.thinking?.length, last?.steps?.size) {
-        if (vm.messages.isNotEmpty()) list.scrollToItem(vm.messages.size - 1, Int.MAX_VALUE)
-    }
-    if (vm.messages.isEmpty()) {
-        Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("what do you want?", fontSize = 26.sp, fontStyle = FontStyle.Italic, fontFamily = FontFamily.Serif, color = MaterialTheme.colorScheme.primary)
-                Text("running on your PC", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-            }
-        }
-        return
-    }
-    LazyColumn(modifier.fillMaxWidth(), state = list, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        itemsIndexed(vm.messages) { i, m ->
-            when (m.role) {
-                "user" -> UserBubble(vm, m)
-                "assistant" -> Reply(vm, m, live = vm.generating && i == vm.messages.lastIndex, canRetry = !vm.generating && i == vm.messages.lastIndex)
-                else -> Text(m.content, fontSize = 13.sp, fontStyle = FontStyle.Italic, color = if (m.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun UserBubble(vm: ChatModel, m: Msg) {
-    val ctx = LocalContext.current
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-        if (m.images.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(m.images) { RemoteImage(vm, it.id, Modifier.size(120.dp)) }
-        }
-        if (m.content.isNotEmpty()) Surface(
-            color = MaterialTheme.colorScheme.primaryContainer,
-            shape = RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp),
-            modifier = Modifier.widthIn(max = 320.dp).padding(top = 4.dp).combinedClickable(onClick = {}, onLongClick = { copy(ctx, m.content) }),
-        ) { Text(m.content, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), color = MaterialTheme.colorScheme.onPrimaryContainer) }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun Reply(vm: ChatModel, m: Msg, live: Boolean, canRetry: Boolean) {
-    val ctx = LocalContext.current
-    var showThink by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().animateContentSize()) {
-        if (m.thinking.isNotBlank()) {
-            Row(Modifier.clip(RoundedCornerShape(6.dp)).clickable { showThink = !showThink }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (showThink) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(if (live && m.content.isEmpty()) "thinking…" else "thought", fontSize = 13.sp, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (showThink) Text(m.thinking.trim(), Modifier.padding(start = 18.dp, bottom = 6.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        for (s in m.steps) if (s.name.isNotEmpty()) {
-            val label = when (s.name) { "web_search" -> "searched"; "image_search" -> "looked for pictures"; "search_sources" -> "checked your sources"; "fetch_page", "read_page" -> "read"; else -> s.name }
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 1.dp)) {
-                if (s.status == "running") CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp)
-                else Icon(if (s.status == "error") Icons.Default.ErrorOutline else Icons.Default.Search, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(6.dp))
-                Text("$label ${s.arg}".trim(), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        if (m.content.isNotEmpty()) Box(Modifier.combinedClickable(onClick = {}, onLongClick = { copy(ctx, m.content) })) { Markdown(m.content) }
-        else if (live && m.thinking.isEmpty() && m.steps.isEmpty()) Row(Modifier.padding(vertical = 6.dp)) { Dots() }
-        m.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp)) }
-        if (!live) Row(verticalAlignment = Alignment.CenterVertically) {
-            Text((if (m.stopped) "stopped · " else "") + m.footer(), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .7f), modifier = Modifier.weight(1f))
-            if (m.content.isNotEmpty()) IconButton(onClick = { copy(ctx, m.content) }, Modifier.size(32.dp)) { Icon(Icons.Default.ContentCopy, "copy", Modifier.size(16.dp)) }
-            if (canRetry) IconButton(onClick = { vm.retry() }, Modifier.size(32.dp)) { Icon(Icons.Default.Refresh, "retry", Modifier.size(16.dp)) }
-        }
-    }
-}
-
-@Composable
-fun Dots() {
-    val t = rememberInfiniteTransition(label = "dots")
-    for (i in 0..2) {
-        val a by t.animateFloat(.25f, 1f, infiniteRepeatable(tween(600, delayMillis = i * 180), RepeatMode.Reverse), label = "d$i")
-        Box(Modifier.padding(end = 5.dp).size(7.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = a)))
-    }
-}
-
-@Composable
-fun Markdown(text: String) {
-    val ctx = LocalContext.current
-    val color = MaterialTheme.colorScheme.onSurface.toArgb()
-    val link = MaterialTheme.colorScheme.primary.toArgb()
-    val markwon = remember { Markwon.builder(ctx).usePlugin(TablePlugin.create(ctx)).usePlugin(StrikethroughPlugin.create()).build() }
-    AndroidView(
-        factory = { c -> TextView(c).apply {
-            setTextColor(color); setLinkTextColor(link)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            setLineSpacing(0f, 1.15f)
-            movementMethod = LinkMovementMethod.getInstance()
-        } },
-        update = { markwon.setMarkdown(it, mathless(text)) },
-        modifier = Modifier.fillMaxWidth(),
-    )
-}
-
-/** Markwon has no LaTeX here: show $x^2$ as code rather than as a mess of symbols */
-private fun mathless(s: String) = s
-    .replace(Regex("\\$\\$([\\s\\S]+?)\\$\\$")) { "\n```\n" + it.groupValues[1].trim() + "\n```\n" }
-    .replace(Regex("(?<![\\\\\\w$])\\$([^\\s$][^$\\n]*?[^\\s$]|[^\\s$])\\$(?![\\w$])")) { "`" + it.groupValues[1] + "`" }
-    .replace(Regex("\\\\\\[([\\s\\S]+?)\\\\\\]")) { "\n```\n" + it.groupValues[1].trim() + "\n```\n" }
-    .replace(Regex("\\\\\\((.+?)\\\\\\)")) { "`" + it.groupValues[1] + "`" }
-
-@Composable
-fun RemoteImage(vm: ChatModel, id: String, modifier: Modifier) {
-    val bmp by produceState<Bitmap?>(null, id) { value = vm.bitmap(id) }
-    Box(modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
-        bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-            ?: Icon(Icons.Default.Image, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-fun Composer(vm: ChatModel) {
-    val ctx = LocalContext.current
-    var text by rememberSaveable { mutableStateOf("") }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(4)) { uris -> uris.forEach { vm.attach(ctx, it) } }
-    Surface(color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 10.dp, vertical = 8.dp)) {
-            if (vm.pending.isNotEmpty() || vm.uploading > 0) LazyRow(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(vm.pending.toList()) { p ->
-                    Box {
-                        Image(p.thumb.asImageBitmap(), null, Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop)
-                        Icon(Icons.Default.Close, "remove", Modifier.align(Alignment.TopEnd).padding(2.dp).size(20.dp).clip(CircleShape).background(Color(0xAA000000)).clickable { vm.unattach(p) }, tint = Color.White)
-                    }
-                }
-                if (vm.uploading > 0) item { Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp)) } }
-            }
-            Row(verticalAlignment = Alignment.Bottom) {
-                IconButton(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Icon(Icons.Default.AddPhotoAlternate, "add a picture") }
-                TextField(
-                    text, { text = it }, Modifier.weight(1f),
-                    placeholder = { Text("message lilith") },
-                    maxLines = 6,
-                    shape = RoundedCornerShape(24.dp),
-                    colors = TextFieldDefaults.colors(
-                        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ),
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                )
-                Spacer(Modifier.width(6.dp))
-                if (vm.generating) FilledIconButton(onClick = { vm.stop() }) { Icon(Icons.Default.Stop, "stop") }
-                else FilledIconButton(onClick = { if (vm.send(text)) text = "" }, enabled = (text.isNotBlank() || vm.pending.isNotEmpty()) && vm.uploading == 0) {
-                    Icon(Icons.AutoMirrored.Filled.Send, "send")
+    Box(Modifier.fillMaxSize().background(L.bg).systemBarsPadding().imePadding()) {
+        AndroidView({ web }, Modifier.fillMaxSize())
+        if (loading && failed == null) CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp), color = LocalAccent.current, strokeWidth = 2.dp)
+        failed?.let { msg ->
+            Column(Modifier.fillMaxSize().background(L.bg).padding(28.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                Wordmark(56)
+                Spacer(Modifier.height(16.dp))
+                Text(msg, color = L.bone, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(6.dp))
+                Text("Is the PC on, on the same Wi-Fi (or Tailscale), with npm run remote running?", color = L.mute, fontSize = 13.sp, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(22.dp))
+                Row {
+                    Button(onClick = { failed = null; loading = true; web.reload() }, shape = RoundedCornerShape(12.dp)) { Text("Try again", fontWeight = FontWeight.SemiBold) }
+                    Spacer(Modifier.width(8.dp))
+                    TextButton(onClick = openSetup) { Text("Connection", color = L.dim) }
                 }
             }
         }
     }
 }
 
-private fun copy(ctx: Context, s: String) {
-    (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("lilith", s))
+private fun openOutside(ctx: Context, uri: Uri) {
+    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+}
+
+/** <input type=file>: the camera, the gallery or any file, handed back to the page */
+class FilePicker(private val ctx: Context) {
+    private var cb: ValueCallback<Array<Uri>>? = null
+    private var shot: Uri? = null
+
+    fun start(cb: ValueCallback<Array<Uri>>, params: WebChromeClient.FileChooserParams): Intent {
+        this.cb?.onReceiveValue(null)
+        this.cb = cb
+        val files = params.createIntent().apply {
+            if (params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        }
+        val dir = File(ctx.cacheDir, "camera").apply { mkdirs() }
+        val file = File(dir, "photo-${System.currentTimeMillis()}.jpg")
+        shot = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
+        val camera = Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, shot)
+            .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        return Intent.createChooser(files, "Add to lilith").putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(camera))
+    }
+
+    fun done(code: Int, data: Intent?) {
+        val c = cb ?: return
+        cb = null
+        if (code != Activity.RESULT_OK) return c.onReceiveValue(null)
+        val picked = data?.clipData?.let { cd -> Array(cd.itemCount) { cd.getItemAt(it).uri } } ?: data?.data?.let { arrayOf(it) }
+        val photo = shot?.takeIf { picked == null && (ctx.contentResolver.openInputStream(it)?.use { s -> s.available() } ?: 0) > 0 }
+        c.onReceiveValue(picked ?: photo?.let { arrayOf(it) })
+    }
+}
+
+/** what the page can ask of the phone: window.LilithAndroid */
+class Bridge(private val activity: ComponentActivity, private val openSetup: () -> Unit) {
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var queued: String? = null
+
+    @JavascriptInterface
+    fun save(base64: String, name: String, mime: String) {
+        val bytes = Base64.decode(base64, Base64.DEFAULT)
+        val safe = name.replace(Regex("[\\\\/:*?\"<>|]"), "").ifBlank { "lilith" }
+        runCatching {
+            val uri = if (Build.VERSION.SDK_INT >= 29) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, safe); put(MediaStore.Downloads.MIME_TYPE, mime)
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                }
+                val r = activity.contentResolver
+                val u = r.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)!!
+                r.openOutputStream(u)!!.use { it.write(bytes) }; u
+            } else {
+                val f = File(activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), safe)
+                f.writeBytes(bytes)
+                FileProvider.getUriForFile(activity, "${activity.packageName}.files", f)
+            }
+            activity.runOnUiThread {
+                Toast.makeText(activity, "saved $safe to Downloads", Toast.LENGTH_SHORT).show()
+                runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+            }
+        }.onFailure { e -> activity.runOnUiThread { Toast.makeText(activity, "couldn't save: ${e.message}", Toast.LENGTH_LONG).show() } }
+    }
+
+    @JavascriptInterface
+    fun speak(text: String) {
+        val t = tts
+        if (t == null) {
+            queued = text
+            tts = TextToSpeech(activity) { ok -> ttsReady = ok == TextToSpeech.SUCCESS; if (ttsReady) queued?.let { say(it) }; queued = null }
+        } else if (ttsReady) say(text)
+    }
+
+    private fun say(text: String) {
+        val t = tts ?: return
+        t.setSpeechRate(1.05f)
+        // the engine takes ~4000 characters at a time
+        text.chunked(3800).forEachIndexed { i, part -> t.speak(part, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "lilith$i") }
+    }
+
+    @JavascriptInterface fun speaking(): Boolean = tts?.isSpeaking == true || queued != null
+    @JavascriptInterface fun stopSpeaking() { queued = null; tts?.stop() }
+    @JavascriptInterface fun connection() { activity.runOnUiThread(openSetup) }
+
+    fun close() { tts?.shutdown(); tts = null }
 }

@@ -640,3 +640,117 @@ body.coding { --accent: #7fe8a8; --accent2: #c8f7da; --accent-ink: #06170d; }
 #srcBtn .n { margin-left: 2px; padding: 0 6px; border-radius: 99px; background: var(--raise); font-size: 11.5px; color: var(--dim); }
 #webBtn .sub { margin-left: 6px; font-size: 12px; color: var(--mute); }
 #settings .actions, #sources .actions { position: sticky; bottom: -1px; margin: 14px 0 0; padding: 12px 0 2px; background: var(--panel); border-top: 1px solid var(--line); }
+
+/* ---------- phones and narrow windows: chats slide in, study tools take the screen */
+#sideBtn, #drawerClose, #scrim, #mini, #phoneBtn { display: none; }
+.remote #codeBtn, .remote #snipBtn, .remote #micBtn, .remote #hint, .remote #helpBtn, .remote #focusBtn, .remote .pill kbd, .remote .wide kbd, .remote .sv-foot { display: none !important; }
+body.phone #phoneBtn { display: flex; }
+@media (max-width: 860px) {
+  #app { grid-template-columns: 1fr; height: 100dvh; }
+  #side { display: flex; position: fixed; z-index: 50; inset: 0 auto 0 0; width: min(300px, 84vw); transform: translateX(-102%); transition: transform .32s var(--ease); box-shadow: 24px 0 48px -24px #000; }
+  body.side-open #side { transform: none; }
+  #scrim { display: block; position: fixed; inset: 0; z-index: 49; background: #05030799; opacity: 0; pointer-events: none; transition: opacity .25s; }
+  body.side-open #scrim { opacity: 1; pointer-events: auto; }
+  #sideBtn { display: grid; }
+  #top { padding: 8px 10px; overflow-x: auto; scrollbar-width: none; }
+  #top::-webkit-scrollbar { display: none; }
+  #top > * { flex: none; }
+  #top .grow { flex: 1 0 0; }
+  #pomo { display: inline-flex; }
+  .menu { position: fixed; top: 62px; left: 8px; right: 8px; width: auto; max-height: 70dvh; }
+  #drawer { position: fixed; inset: 0; z-index: 52; width: auto; border-left: 0; }
+  #drawerClose { display: grid; flex: none; align-self: center; margin: 0 0 4px 4px; padding: 0; border: 0; }
+  #log { padding: 18px 0 24px; }
+  .msg { padding: 0 14px; margin-bottom: 22px; }
+  .msg.user .body { max-width: 86%; }
+  .msg .tools { opacity: 1; flex-wrap: wrap; }
+  #empty { margin-top: 3vh; padding: 0 18px; }
+  #empty h1 { font-size: 72px; }
+  #empty p { margin-bottom: 22px; }
+  #composer { padding: 0 10px 10px; }
+  #mini { display: flex; align-items: center; gap: 10px; padding: 0 4px 8px; min-width: 0; }
+  #herMini { width: 30px; height: 30px; flex: none; image-rendering: pixelated; border-radius: 15px 15px 6px 6px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--faint)); }
+  #sayMini { font: italic 600 16px/1.2 var(--display); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  dialog { width: calc(100vw - 16px); max-width: none; max-height: 92dvh; overflow-y: auto; padding: 20px 18px; }
+  dialog h2 { font-size: 30px; }
+  dialog .two { grid-template-columns: 1fr; }
+  #searchView { padding-top: 0; }
+  .sv-box { width: 100vw; height: 100dvh; border-radius: 0; border: 0; }
+  .sv-head { flex-wrap: wrap; }
+  .sv-foot, .mv-keys, .mv-hint { display: none; }
+  .mv-bar { overflow-x: auto; scrollbar-width: none; }
+  .mv-bar > * { flex: none; }
+  .toast { bottom: 128px; max-width: calc(100vw - 32px); }
+  #selMenu { flex-wrap: wrap; max-width: calc(100vw - 16px); }
+}
+
+/* ---------- chat folders, and dragging chats around */
+.chatTools { display: flex; align-items: center; gap: 4px; margin: 0 14px 6px; }
+.chatTools .searchbox { flex: 1; margin: 0; }
+#newFolder { width: 33px; height: 33px; border-radius: var(--r-sm); color: var(--mute); }
+#newFolder .i { width: 17px; height: 17px; }
+#chatList, #log, #drawer section, .sv-body { overscroll-behavior: contain; }
+.chatItem, .fhead { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.folder { margin: 1px 0; }
+.fhead { display: flex; align-items: center; gap: 7px; padding: 7px 6px; border-radius: var(--r-sm); color: var(--bone); font-size: 13.5px; font-weight: 600; cursor: pointer; position: relative; transition: background .15s, transform .15s var(--ease); }
+.fhead:hover { background: var(--bubble); }
+.fhead .caret { width: 14px; height: 14px; color: var(--mute); transform: rotate(-90deg); transition: transform .3s var(--ease); }
+.folder.open .fhead .caret { transform: none; }
+.fhead > .i:not(.caret) { width: 16px; height: 16px; color: var(--accent); }
+.fname { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fcount { font: 11px var(--mono); color: var(--mute); }
+.fmore { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; color: var(--mute); opacity: 0; transition: opacity .15s; }
+.fmore .i { width: 16px; height: 16px; }
+.fhead:hover .fmore, .fhead:focus-visible .fmore { opacity: 1; }
+.fmore:hover { color: var(--bright); background: var(--faint); }
+.fbody { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .32s var(--ease); }
+.folder.open .fbody { grid-template-rows: 1fr; }
+.fin { overflow: hidden; min-height: 0; margin-left: 13px; padding-left: 6px; border-left: 1px solid var(--line); }
+.fempty { font-size: 12.5px; font-style: italic; color: var(--ghost); padding: 6px 10px; }
+.dragging { opacity: .3; }
+.ghost { position: fixed; z-index: 80; margin: 0; pointer-events: none; will-change: transform; background: var(--raise) !important; color: var(--bright) !important; border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--faint)); border-radius: var(--r-sm);
+  box-shadow: 0 18px 40px -12px #000, 0 0 0 4px color-mix(in srgb, var(--accent) 12%, transparent); }
+.ghost .x, .ghost .fmore { display: none; }
+body.dragging-chat, body.dragging-chat * { cursor: grabbing !important; user-select: none; }
+.drop-before::after, .drop-after::after { content: ""; position: absolute; left: 6px; right: 6px; height: 2px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 8px var(--accent); pointer-events: none; }
+.drop-before::after { top: -1px; }
+.drop-after::after { bottom: -1px; }
+.fhead.drop-into { background: color-mix(in srgb, var(--accent) 16%, var(--raise)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent); }
+.ctx { position: fixed; z-index: 75; min-width: 200px; padding: 5px; background: var(--panel); border: 1px solid var(--faint); border-radius: 12px; box-shadow: 0 20px 44px -16px #000; animation: pop .18s var(--ease); }
+.ctx button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 10px; border-radius: 8px; font-size: 13.5px; color: var(--bone); text-align: left; }
+.ctx button:hover { background: var(--raise); }
+.ctx .i { width: 15px; height: 15px; color: var(--dim); }
+.ctx .del, .ctx .del .i { color: var(--blood); }
+.ctx small { margin-left: auto; font-size: 11.5px; color: var(--mute); }
+
+/* ---------- touch screens: no blue tap flash, a press you can feel, controls that don't hide behind hover */
+* { -webkit-tap-highlight-color: transparent; }
+@media (hover: none) {
+  .chatItem .x, .fmore { opacity: .55; }
+  .chatItem, .fhead, .pill, .icon, .wide, .send, .starters button, .tabs button, .menu button, .ctx button, .msg .tools button, dialog button { transition: transform .14s var(--ease), background .15s, color .15s, opacity .15s; }
+  .chatItem:active, .fhead:active, .pill:active, .icon:active, .wide:active, .send:active, .starters button:active, .menu button:active, .ctx button:active, .msg .tools button:active, dialog button:active { transform: scale(.96); }
+  .chatItem:hover:not(.on), .fhead:hover, .pill:hover, .icon:hover, .starters button:hover { background: inherit; }
+  .pill:hover { background: var(--bubble); }
+}
+@media (max-width: 860px) {
+  dialog::backdrop, #searchView { backdrop-filter: none; }
+  dialog::backdrop { background: #050307cc; }
+  #side { will-change: transform; }
+  #side.swiping { transition: none; }
+  #drawer { animation: sheet .34s var(--ease); }
+  #drawer.closing { animation: sheetOut .2s ease forwards; }
+  dialog .tog { flex-wrap: wrap; }
+  dialog .tog .hint { flex-basis: 100%; margin: 2px 0 0 26px; text-align: left; }
+}
+@keyframes sheet { from { opacity: 0; transform: translateY(18px); } }
+@keyframes sheetOut { to { opacity: 0; transform: translateY(18px); } }
+
+/* ---------- the study tools open beside the chat: the top bar folds to icons so nothing spills over the tabs */
+@media (min-width: 861px) {
+  #app:has(#drawer:not([hidden])) #top :is(.lbl, #srcCount, #codeLabel, kbd) { display: none; }
+  #app:has(#drawer:not([hidden])) #top :is(#searchBtn, #srcBtn, #codeBtn, #doneBtn) { padding: 0 10px; }
+  #top { min-width: 0; }
+}
+@media (min-width: 861px) and (max-width: 1100px) {
+  #app:has(#drawer:not([hidden])) #top :is(#pomo, #focusBtn, #helpBtn) { display: none; }
+}

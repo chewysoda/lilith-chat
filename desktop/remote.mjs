@@ -6,9 +6,10 @@
 //   node desktop/remote.mjs new      make a new token (the old one stops working)
 //
 // When it's on, the desktop server opens a second port (7478, or LILITH_REMOTE_PORT) on every network
-// interface. It is not the main server: every request needs the token, and only the chat endpoints pass
-// through (no settings, snipping, microphone, files or shell). Use it over Tailscale or your home Wi-Fi;
-// don't forward the port to the internet, since it is plain http.
+// interface. It is not the main server: every request needs the token (a Bearer header, or the cookie the
+// phone app sets), and only what the phone needs passes through: the app itself, chats, study tools, sources
+// and search. Nothing that drives the PC: no snipping, microphone, code mode, project files or shell.
+// Use it over Tailscale or your home Wi-Fi; don't forward the port to the internet, since it is plain http.
 import http from 'node:http'
 import os from 'node:os'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
@@ -33,17 +34,19 @@ export function remoteConfig() {
 }
 
 // what the phone may reach: method + path
+const CHAT = /^\/api\/chats\/[\w-]{4,60}$/, SOURCE = /^\/api\/sources(\/[0-9a-f]{10}(\/(crawl|refresh|stop))?)?$/
 const ALLOW = [
-  ['GET', /^\/api\/ping$/],
-  ['GET', /^\/api\/state$/],
-  ['POST', /^\/api\/chat$/],
-  ['GET', /^\/api\/chats$/],
-  ['GET', /^\/api\/chats\/[\w-]{4,60}$/],
-  ['PUT', /^\/api\/chats\/[\w-]{4,60}$/],
-  ['DELETE', /^\/api\/chats\/[\w-]{4,60}$/],
-  ['POST', /^\/api\/images$/],
+  ['GET', /^\/(index\.html|app\.js|style\.css|her\.js|quips\.js|favicon\.ico|manifest\.json)?$/],
+  ['GET', /^\/vendor\/([\w-][\w.-]*\/)?[\w-][\w.-]*$/],
+  ['GET', /^\/api\/(ping|state|chats|search|read|imagesearch|proxy)$/],
+  ['POST', /^\/api\/(chat|images|settings|task|mapbuild|pdf|sources\/search)$/],
+  ['GET', CHAT], ['PUT', CHAT], ['DELETE', CHAT],
+  ['GET', SOURCE], ['POST', SOURCE], ['PATCH', SOURCE], ['DELETE', SOURCE],
+  ['GET', /^\/api\/(decks|notes|maps|stats|folders)$/], ['PUT', /^\/api\/(decks|notes|maps|stats|folders)$/],
   ['GET', /^\/img\/[\w.-]+$/],
+  ['GET', /^\/export\/[\w-]+\.html$/],
 ]
+const cookieToken = c => /(?:^|;\s*)lilith_token=([^;]+)/.exec(c || '')?.[1]
 
 const norm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '')
 function tokenOk(given, token) {
@@ -62,14 +65,14 @@ export function startRemote(localPort) {
     const ip = req.socket.remoteAddress || ''
     const deny = (code, error) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error })) }
     if (blocked(ip)) return deny(429, 'too many wrong tokens, wait 10 minutes')
-    const auth = /^Bearer (.+)$/i.exec(req.headers.authorization || '')?.[1]
+    const auth = /^Bearer (.+)$/i.exec(req.headers.authorization || '')?.[1] || decodeURIComponent(cookieToken(req.headers.cookie) || '')
     if (!tokenOk(auth, token)) { failed(ip); return deny(401, 'wrong token') }
     fails.delete(ip)
     const path = new URL(req.url, 'http://x').pathname
     if (!ALLOW.some(([m, re]) => m === req.method && re.test(path))) return deny(403, 'not available remotely')
 
     const headers = { ...req.headers, host: `127.0.0.1:${localPort}` }
-    delete headers.authorization; delete headers.origin; delete headers.referer
+    delete headers.authorization; delete headers.cookie; delete headers.origin; delete headers.referer
     headers['x-lilith-remote'] = '1' // the server turns code mode off for these: the phone never gets files or a shell
     const up = http.request({ host: '127.0.0.1', port: localPort, path: req.url, method: req.method, headers }, r => {
       res.writeHead(r.statusCode || 502, r.headers)

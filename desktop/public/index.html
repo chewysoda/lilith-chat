@@ -42,6 +42,12 @@
     <symbol id="i-cap" viewBox="0 0 24 24"><path d="M21.4 10.9a1 1 0 0 0 0-1.8L12.8 5.2a2 2 0 0 0-1.6 0L2.6 9.1a1 1 0 0 0 0 1.8l8.6 3.9a2 2 0 0 0 1.6 0zM22 10v6M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></symbol>
     <symbol id="i-quiz" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-12.5 7.4L3 21l2.1-5.5A8.5 8.5 0 1 1 21 11.5Z"/><path d="M10 9.3a2.2 2.2 0 0 1 4.2.9c0 1.5-2.2 2-2.2 2M12 15.3h.01"/></symbol>
     <symbol id="i-code" viewBox="0 0 24 24"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6M14.5 4l-5 16"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></symbol>
+    <symbol id="i-folderplus" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM12 11v5M9.5 13.5h5"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="19" cy="12" r="1.2" fill="currentColor"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></symbol>
     <symbol id="i-spin" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></symbol>
   </defs>
 </svg>
@@ -53,14 +59,19 @@
       <div id="bubble"><span id="say"></span></div>
     </div>
     <button id="newChat" class="wide"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg> new chat <kbd>Ctrl N</kbd></button>
-    <label class="searchbox"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="chatSearch" type="search" placeholder="search chats" spellcheck="false" aria-label="search chats"></label>
+    <div class="chatTools">
+      <label class="searchbox"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="chatSearch" type="search" placeholder="search chats" spellcheck="false" aria-label="search chats"></label>
+      <button id="newFolder" class="icon" title="new folder" aria-label="new folder"><svg class="i" aria-hidden="true"><use href="#i-folderplus"/></svg></button>
+    </div>
     <nav id="chatList"></nav>
+    <button id="phoneBtn" class="wide"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg> phone connection</button>
     <footer id="status"></footer>
   </aside>
 
   <!-- middle: the conversation -->
   <main id="main">
     <header id="top">
+      <button id="sideBtn" class="icon" aria-label="chats"><svg class="i" aria-hidden="true"><use href="#i-menu"/></svg></button>
       <button id="modelBtn" class="pill" title="pick a model (Ctrl M)"><span id="modelName">…</span><span id="modelCaps"></span><svg class="i caret" aria-hidden="true"><use href="#i-chev"/></svg></button>
       <div id="modelMenu" class="menu" hidden></div>
       <button id="webBtn" class="pill" title="internet access: click to change"></button>
@@ -68,9 +79,9 @@
       <button id="codeBtn" class="pill" title="code mode: lilith builds software and websites in a project folder"><svg class="i" aria-hidden="true"><use href="#i-code"/></svg><span id="codeLabel">code</span></button>
       <button id="studyChip" class="pill study" hidden></button>
       <div class="grow"></div>
-      <button id="searchBtn" class="pill" title="search the web, images and your own chats, notes, cards and maps (Ctrl K)"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg> search <kbd>Ctrl K</kbd></button>
+      <button id="searchBtn" class="pill" title="search the web, images and your own chats, notes, cards and maps (Ctrl K)"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><span class="lbl">search</span> <kbd>Ctrl K</kbd></button>
       <button id="pomo" class="pill" title="click: start / pause · right-click: reset"><svg class="i" id="pomoIcon" aria-hidden="true"><use href="#i-timer"/></svg><span id="pomoTime">25:00</span></button>
-      <button id="doneBtn" class="pill done" title="done studying: recap and export a PDF"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg> done</button>
+      <button id="doneBtn" class="pill done" title="done studying: recap and export a PDF"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span class="lbl">done</span></button>
       <button id="focusBtn" class="icon" title="focus mode: hide the side panels (Ctrl .)" aria-label="focus mode"><svg class="i" aria-hidden="true"><use href="#i-focus"/></svg></button>
       <button id="helpBtn" class="icon" title="shortcuts and tips (Ctrl /)" aria-label="shortcuts"><svg class="i" aria-hidden="true"><use href="#i-help"/></svg></button>
       <button id="settingsBtn" class="icon" title="settings" aria-label="settings"><svg class="i" aria-hidden="true"><use href="#i-sliders"/></svg></button>
@@ -100,6 +111,7 @@
     </div>
 
     <form id="composer">
+      <div id="mini"><canvas id="herMini" width="44" height="44" title="pat her"></canvas><span id="sayMini"></span></div>
       <div id="chips"></div>
       <div class="row">
         <button type="button" id="attachBtn" class="icon" title="attach images, PDFs or text files" aria-label="attach files"><svg class="i" aria-hidden="true"><use href="#i-clip"/></svg></button>
@@ -121,6 +133,7 @@
       <button data-tab="quiz">quiz</button>
       <button data-tab="notes">notes</button>
       <button data-tab="map">map</button>
+      <button id="drawerClose" class="icon" aria-label="close study tools"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
 
     <section data-pane="tutor">
@@ -191,6 +204,8 @@
     </section>
   </aside>
 </div>
+<div id="scrim"></div>
+<div id="ctxMenu" class="ctx" hidden></div>
 
 <!-- full mind map, over the chat -->
 <div id="mapView" hidden>

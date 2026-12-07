@@ -1,6 +1,6 @@
 # lilith
 
-A chat app for your local Ollama models, with an animated pixel-art mascot, live system stats, web search, and study tools. It comes in two forms: a **terminal app** and a **desktop app** built for studying.
+A chat app for your local Ollama models, with an animated pixel-art mascot, live system stats, web search, and study tools. It comes as a **terminal app**, a **desktop app** built for studying, and an **Android app** that runs the desktop app on your phone.
 
 ![lilith in the terminal](docs/terminal.png)
 
@@ -15,7 +15,8 @@ A chat app for your local Ollama models, with an animated pixel-art mascot, live
 - **Your sources:** paste links to sites and pages, and lilith reads them into a local library she can answer from, even offline.
 - **Study tools** (desktop): tutor modes, spaced-repetition flashcards, quizzes, notes, AI mind maps, and a study pack PDF at the end of a session.
 - **Images:** paste or snip a screenshot, and the model can point at parts of it, cut them out, or pull in diagrams from the web.
-- **A mascot with an attitude.** She animates, reacts to what the model is doing, and can make the model answer in her voice (`/sass`).
+- **A mascot with an attitude.** She animates, comments on what you asked and on what the model is doing (searching, thinking for a while, done), greets you by time of day, and can make the model answer in her voice (`/sass`).
+- **Chat folders** (desktop and phone): file chats into folders and drag them into any order.
 - **Optional Claude models** (`claude:opus`, `claude:sonnet`, `claude:haiku`) through an installed, logged-in Claude Code CLI.
 
 ## Requirements
@@ -80,7 +81,12 @@ The same lilith in her own window, built for studying.
 
 ![The desktop app's start screen](docs/desktop-home.png)
 
+| Folders and an answer with maths | Study tools open beside the chat |
+|---|---|
+| ![Chats filed into folders, and an answer with LaTeX maths](docs/desktop-folders.png) | ![Flashcard decks in the study tools](docs/desktop-study.png) |
+
 - **Chat** with any model, with images (paste, drop, or snip with **Ctrl+Shift+S**), PDFs, LaTeX math and highlighted code.
+- **Folders:** the folder button next to *search chats* makes one. Drag chats onto a folder to file them, or between chats to reorder; drag folders to reorder them. **⋯** renames or deletes a folder (its chats stay).
 - **Search** (**Ctrl+K**): web, images, and your own chats, notes, cards and maps. Read a page in-app, ask about it, or turn it into a mind map.
 - **Your sources** (the *sources* button): paste links.
   - A bare domain (`docs.python.org`) is a **site**. Searches can rank it first or stick to it, and **crawl** reads its pages into your library.
@@ -109,6 +115,22 @@ The **code** button in the top bar points lilith at a project folder. She then b
 - Local models need tool support (the *web* badge, e.g. `qwen3`). Claude models run through Claude Code inside the folder, with a fresh session per task.
 - **preview site** opens the project's `index.html` in your browser.
 - She can't reach outside the folder or touch `.git` directly. The phone app never gets code mode.
+
+## Phone app (Android)
+
+| Connect | Home | Chats and folders | An answer | Study tools |
+|---|---|---|---|---|
+| ![Pairing with the PC](docs/phone-connect.png) | ![The start screen](docs/phone-home.png) | ![Chats in folders](docs/phone-chats.png) | ![An answer with maths](docs/phone-answer.png) | ![Flashcard decks](docs/phone-study.png) |
+
+`android/` is an Android app that opens the desktop app on your phone, served by your PC: chats, study mode, flashcards, quizzes, notes, mind maps, the study pack PDF, your sources and search. Your models and Claude run on the PC; everything is saved there, so it all shows up in the desktop app too. The phone's camera and gallery stand in for snipping, its keyboard's voice typing for the mic, and read aloud and downloads (PDFs, notes, maps) use the phone. Code mode, snipping the PC's screen and the PC's microphone stay on the PC.
+
+On the phone: the menu button opens your chats and folders (long-press a chat to drag it), the top bar scrolls sideways to the rest of the tools, and back closes whatever is open. Updates to the desktop app reach the phone without reinstalling.
+
+1. On the PC: `npm run remote`. It turns the remote port on (7478) and prints the address and a pairing token. To reach it away from home, install [Tailscale](https://tailscale.com) on the PC and the phone and use the `100.x.y.z` address.
+2. Allow the port once, in an admin PowerShell: `New-NetFirewallRule -DisplayName "lilith remote" -Direction Inbound -Protocol TCP -LocalPort 7478 -Action Allow -RemoteAddress 100.64.0.0/10,LocalSubnet`
+3. Install `Lilith.apk` from [Releases](../../releases) on the phone (or build it, below), then enter the address and token.
+
+The remote port only passes through what the phone needs (never snipping, the microphone, code mode or project files), and only with the token (`node desktop/remote.mjs new` makes a new one, `off` turns it off). It's plain http, so use it over Tailscale or your own Wi-Fi and don't forward it to the internet. Build the app with `android\gradlew.bat assembleDebug` (needs JDK 17 and the Android SDK); the APK lands in `androidppuild\outputspk\debug\`.
 
 ## Web search
 
@@ -154,6 +176,7 @@ The terminal app saves settings to `config.json` (created on first run). The des
 | `OLLAMA_HOST` | Where Ollama runs (default `127.0.0.1:11434`) |
 | `BRAVE_API_KEY`, `OLLAMA_API_KEY` | Search APIs, used when SearXNG isn't running |
 | `LILITH_PORT`, `LILITH_DATA` | Desktop server port (default 7477) and data folder |
+| `LILITH_REMOTE_PORT` | The phone app's port (default 7478) |
 
 llama.cpp models can be added in `llama.json` (`server`, `port`, `models: [{ name, path }]`).
 
@@ -175,13 +198,3 @@ Chats, settings and your sources library stay on your machine. Web searches and 
 ## License
 
 [MIT](LICENSE). The bundled libraries in `desktop/public/vendor/` (KaTeX, highlight.js, marked, pdf.js, DOMPurify, Cormorant font) keep their own licenses.
-
-## Phone app (Android)
-
-`android/` is a native Android app that chats with lilith on your PC: your models, web search, sources and Claude all run on the PC, and the phone shows the answers. Chats are saved on the PC, so they show up in the desktop app too.
-
-1. On the PC: `npm run remote`. It turns the remote port on (7478) and prints the address and a pairing token. To reach it away from home, install [Tailscale](https://tailscale.com) on the PC and the phone and use the `100.x.y.z` address.
-2. Allow the port once, in an admin PowerShell: `New-NetFirewallRule -DisplayName "lilith remote" -Direction Inbound -Protocol TCP -LocalPort 7478 -Action Allow -RemoteAddress 100.64.0.0/10,LocalSubnet`
-3. Install `android/Lilith.apk` on the phone, then enter the address and token.
-
-The remote port only passes the chat endpoints through, and only with the token (`node desktop/remote.mjs new` makes a new one, `off` turns it off). It's plain http, so use it over Tailscale or your own Wi-Fi and don't forward it to the internet. Build the app with `android\gradlew.bat assembleDebug` (needs JDK 17 and the Android SDK).

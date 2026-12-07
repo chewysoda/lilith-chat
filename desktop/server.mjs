@@ -1098,6 +1098,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === '/api/settings' && req.method === 'POST') {
       const b = await json(req)
+      if (req.headers['x-lilith-remote'] === '1') delete b.code // the phone never gets to point code mode at a folder
       for (const k of Object.keys(b)) if (k in settings || k === 'study') settings[k] = b[k]
       if (b.webcfg) { settings.webcfg = { ...WEB_DEFAULTS, ...b.webcfg, blocked: cleanSites(b.webcfg.blocked) }; embedPick.at = 0 }
       configureAll()
@@ -1219,9 +1220,9 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': hit.type, 'cache-control': 'max-age=86400' }); return res.end(hit.buf)
     }
     // study things kept as whole lists: flashcard decks, notes, mind maps, study stats
-    if ((m = /^\/api\/(decks|notes|maps|stats)$/.exec(p))) {
+    if ((m = /^\/api\/(decks|notes|maps|stats|folders)$/.exec(p))) {
       const f = join(DATA, m[1] + '.json')
-      if (req.method === 'GET') return send(res, 200, readJson(f, m[1] === 'stats' ? {} : []))
+      if (req.method === 'GET') return send(res, 200, readJson(f, m[1] === 'stats' || m[1] === 'folders' ? {} : []))
       if (req.method === 'PUT') { writeFileSync(f, JSON.stringify(await json(req))); return send(res, 200, { ok: true }) }
     }
     if (p === '/api/pdf' && req.method === 'POST') {
@@ -1231,9 +1232,12 @@ const server = http.createServer(async (req, res) => {
     }
     if ((m = /^\/export\/([\w-]+\.html)$/.exec(p))) return serveFile(res, join(EXPORTS, m[1]))
     if (p === '/her.js') return send(res, 200, herModule(), MIME['.js'])
+    if (p === '/quips.js') return send(res, 200, readFileSync(join(ROOT, 'quips.mjs'), 'utf8'), MIME['.js'])
     if (p === '/favicon.ico') return serveFile(res, join(ROOT, 'lilith.ico'))
     const file = join(PUB, p === '/' ? 'index.html' : decodeURIComponent(p))
     if (!file.startsWith(PUB)) return send(res, 403, { error: 'forbidden' })
+    if (req.headers['x-lilith-remote'] === '1' && file === join(PUB, 'index.html')) // the phone: hides what only works on the PC itself
+      return send(res, 200, readFileSync(file, 'utf8').replace('<body>', '<body class="remote">'), MIME['.html'])
     return serveFile(res, file)
   } catch (e) {
     if (!res.headersSent) send(res, 500, { error: String(e.message || e) })

@@ -123,6 +123,17 @@ class ChatModel(app: Application) : AndroidViewModel(app) {
         private set
     private var call: Call? = null
 
+    // her, as on the desktop: what she's saying, how she feels, and when the last token landed (for her mouth)
+    var speech by mutableStateOf(hello())
+    var mood by mutableStateOf("calm")
+    var moodUntil = 0L
+    var lastTok = 0L
+    var lastAct = System.currentTimeMillis()
+    private var phase = ""
+    fun say(kind: String) { HER[kind]?.let { speech = it.random() } }
+    fun setMood(m: String, ms: Long = 4000) { mood = m; moodUntil = System.currentTimeMillis() + ms }
+    val lavender get() = modelInfo()?.kind == "claude" || model.startsWith("claude")
+
     init { if (paired) refresh() }
 
     fun pair(addr: String, tok: String, done: (Boolean) -> Unit) {
@@ -242,6 +253,7 @@ class ChatModel(app: Application) : AndroidViewModel(app) {
         }
         pending.clear()
         messages += Msg.user(t, imgs)
+        lastAct = System.currentTimeMillis(); say("wait")
         if (title.isEmpty()) title = t.ifEmpty { "picture" }.replace(Regex("\\s+"), " ").take(60)
         reply()
         return true
@@ -271,6 +283,7 @@ class ChatModel(app: Application) : AndroidViewModel(app) {
         val c = a.startReply(body)
         call = c
         generating = true
+        phase = ""
         val start = System.currentTimeMillis()
         viewModelScope.launch {
             try {
@@ -280,6 +293,12 @@ class ChatModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 if (c.isCanceled()) msg.stopped = true else msg.error = e.message ?: "the reply broke off"
             } finally {
+                when {
+                    msg.stopped -> say("stop")
+                    msg.error != null -> { say("error"); setMood("worried", 6000) }
+                    else -> { say("done"); setMood("happy") }
+                }
+                lastAct = System.currentTimeMillis()
                 if (msg.ms == 0L) msg.ms = System.currentTimeMillis() - start
                 generating = false; call = null
                 save()
@@ -289,13 +308,14 @@ class ChatModel(app: Application) : AndroidViewModel(app) {
 
     private fun onEvent(msg: Msg, ev: String, d: JSONObject) {
         when (ev) {
-            "think" -> msg.thinking += d.optString("text")
-            "delta" -> msg.content += d.optString("text")
+            "think" -> { if (phase != "think") { phase = "think"; say("thinking") }; msg.thinking += d.optString("text") }
+            "delta" -> { if (phase != "answer") { phase = "answer"; say("answer") }; lastTok = System.currentTimeMillis(); msg.content += d.optString("text") }
             "trim" -> msg.content = msg.content.dropLast(d.optInt("n"))
             "replace" -> msg.content = msg.content.dropLast(d.optInt("from")) + d.optString("text")
             "step" -> {
                 val i = d.optInt("i"); val s = Msg.stepOf(d.optJSONObject("step") ?: JSONObject())
                 while (msg.steps.size <= i) msg.steps += Step("", "", "", "")
+                if (s.status == "running" && msg.steps[i].status != "running") when (s.name) { "web_search", "fetch_page", "read_page" -> say("search"); "image_search" -> say("pics") }
                 msg.steps[i] = s
             }
             "note" -> { val i = messages.indexOf(msg); if (i >= 0) messages.add(i, Msg.note(d.optString("text"))) }
@@ -378,4 +398,33 @@ class ChatModel(app: Application) : AndroidViewModel(app) {
             return Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
         }
     }
+}
+
+val HER = mapOf(
+    "hello" to listOf("what fresh hell are we studying today?", "oh good, you're here. sit down.", "back again? fine. what's broken.", "snap it, send it, i'll explain it ♱"),
+    "thinking" to listOf("thinking… don't rush me", "big brain time. shh.", "overthinking it, as one does ✧", "thinking. try it sometime"),
+    "answer" to listOf("okay, listen up", "here's the tea", "buckle up, buttercup", "pay attention, i'm only saying this once"),
+    "search" to listOf("googling it like a peasant ⌕", "doomscrolling for you ⌕", "asking the internet. god help us ⌕"),
+    "pics" to listOf("digging up a picture for you ◇", "finding a diagram, since words are hard ◇"),
+    "wait" to listOf("ugh, fine. on it", "hold your damn horses", "gimme a sec", "processing your nonsense…"),
+    "done" to listOf("done. clap for me", "nailed it, obviously", "there. happy now?", "that's some damn fine output ♱", "next. i dare you", "you're welcome, btw"),
+    "stop" to listOf("fine. i'll shut up", "rude. stopping.", "wow, okay, cutting me off. noted."),
+    "error" to listOf("well, shit. something broke ☠", "that went straight to hell", "error. not my fault btw"),
+    "pat" to listOf("d-don't touch me… …okay one more", "hands off, creep ♡", "ugh, fine, you can pat me", "i'll bite. …do it again"),
+    "idle" to listOf("you gonna type or just stare?", "tick tock, genius", "staring won't make it click", "bored. entertain me.", "study, damn it"),
+    "wake" to listOf("huh?! i'm awake, i'm awake, damn"),
+)
+
+/** a hello for the time of day, like the desktop's greet() in quips.mjs */
+fun hello(): String {
+    val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+    val lines = when {
+        h < 5 -> listOf("it's late. why are we awake?", "the witching hour. my time ♱", "go to bed. …after this one question ☾")
+        h < 8 -> listOf("up before the sun. psycho behaviour ☀", "early bird. i hate birds", "coffee first, then questions ☕")
+        h < 12 -> listOf("morning. coffee's on you ☕", "good morning, i guess. what are we breaking today?", "morning, sunshine. ew ☀")
+        h < 17 -> listOf("afternoon slump? i'll wake you up ♱", "post-lunch brain fog. let me fix that", "half the day's gone. what've we got?")
+        h < 21 -> listOf("evening. homework o'clock ✎", "sun's down, i'm up ♱", "evening, darling. what fresh hell?")
+        else -> listOf("night owl, huh? same ☾", "late-night cram session? say less ☾", "it's getting late. make it quick. or don't ☾")
+    }
+    return (lines + HER.getValue("hello")).random()
 }
