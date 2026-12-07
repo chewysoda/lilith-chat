@@ -7,13 +7,15 @@
 // the app's own process and the app draws the window itself.
 import http from 'node:http'
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, unlinkSync, statSync, createReadStream } from 'node:fs'
-import { join, dirname, extname, basename, resolve } from 'node:path'
+import { join, dirname, extname, basename, resolve, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
 import os from 'node:os'
 import { randomBytes } from 'node:crypto'
 import { TOOL_NAMES, webTools, runWebTool, webPrompt, sitesNote, detectEngine, engineName, configure as configureWeb, privateHost, UA, webSearch, imageSearch, fetchPage, WEB_DEFAULTS, LIBRARY_CHARS } from './web.mjs'
 import { createLibrary } from './library.mjs'
+import { remoteConfig, startRemote } from './remote.mjs'
+import { checkRoot, codeSystem, codeTools, CODE_TOOL_NAMES, runCodeTool, recentMessages, compactConvo, addHistory, summarize, projectInfo, writeNotes, clearHistory, pickFolder } from './code.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = dirname(HERE) // the terminal app's folder: her.mjs, her.json, config.json, llama.json, lilith.ico
@@ -36,6 +38,7 @@ const settings = {
   web: term.web === 'always' ? 'auto' : term.web === false ? 'off' : 'auto', // off | auto | always
   think: null, showThinking: false, sass: term.sass ?? true, system: '', ctx: term.ctx || 16384, temperature: null,
   study: { topic: term.study || '', style: 'tutor' }, pomodoro: { work: 25, rest: 5 },
+  code: { on: false, root: '', run: false, recent: [] }, // code mode: the project folder, and whether it may run commands
   ...readJson(SET_FILE, {}),
 }
 settings.webcfg = { ...WEB_DEFAULTS, ...(settings.webcfg || {}) } // search depth, freshness, your sites, blocked sites, library, embeddings
@@ -191,14 +194,53 @@ const STYLES = {
   feynman: t => `The user is studying ${t} with the Feynman technique. Ask them to explain a concept in their own words as if teaching it. Then point out exactly what was wrong, vague or missing, and what was good. Ask them to try again on the weak parts. Only give a full explanation if they ask for it.`,
 }
 const studyPrompt = s => s?.topic ? (STYLES[s.style] || STYLES.tutor)(s.topic) : ''
-const VISUAL_PROMPT = `How to show pictures while you explain (the app renders these, so use them when a picture helps):
-- The user's images are labelled img1, img2, … with their size, e.g. [img1: 1280×720]. To show a cut-out of part of one, write on its own line:
+const VISUAL_PROMPT = `How to lay out answers (the app renders Markdown plus the picture tags below):
+
+Shape each answer to the question, the way a good chat assistant does:
+- Open with the direct answer in one or two sentences. No preamble, no restating the question.
+- A short or casual question gets a short plain reply: no headings, no pictures.
+- Explanations, guides, overviews and comparisons get structure: ## headings for the main parts (three to six, in a logical order), short paragraphs, bullet lists for sets of points, numbered lists for steps, a table when comparing things on the same attributes, and **bold** for key terms. End with a short takeaway or next step when it helps, never a generic sign-off.
+- No headings for fewer than three sections. Don't nest bullets more than one level.
+
+Decide for yourself when to add pictures from the internet; the user doesn't have to ask:
+- Add them when the subject is something people want to see (a place, landmark, animal, plant, person, artwork, building, food, product, vehicle, game, film, book or manga, historical object, or any physical thing whose look matters), or when a picture explains a point better than words (anatomy, maps, cycles, structures, circuits, charts, labelled parts, an art style, a page layout).
+- Spread them through the answer, the way an illustrated article does: a gallery at the top, then a picture in every section where there is something to see. A section about one named thing (one series, one place, one species, one person) gets a [[side]] picture of it. A section that lists several named things gets a [[side]] picture of the first or most important one. A section that explains something easier to grasp by looking (a structure, a process, an art style) gets a [[pic]] where the explanation is. Sections about reasons, history in general, tips or summaries get none.
+- For example, an answer about the most popular manga is laid out like this:
+  opening sentences
+  [[gallery popular manga volume covers | the best-selling series]]
+  ## Shonen giants
+  [[side One Piece manga cover | One Piece]]
+  text about One Piece, Naruto, Jujutsu Kaisen…
+  ## Dark seinen
+  [[side Berserk manga cover Kentaro Miura | Berserk]]
+  text about Berserk, Vagabond…
+  ## Why people love them
+  text, no picture
+- As you write each ## heading, ask: does this section name something you can see? If yes, the very next line is its [[side]] picture. Most sections about things get one; don't stop after the first.
+- Leave them out for code, math working, writing or editing, advice, opinions, abstract ideas, plain definitions, small talk, and answers only a few lines long. When unsure, leave them out.
+- At most one picture tag per section and six per answer. Each picture must show exactly what the text beside it talks about.
+
+The picture tags. Each goes on its own line with a blank line after it. The words before the | are the image search, and they must name the actual thing (never placeholder words); the words after the | are the caption.
+- Gallery, a row of a few photos. Use it once, right after the opening sentences, when the subject itself is visual:
+  [[gallery Taj Mahal Agra | the Taj Mahal]]
+  [[gallery One Piece manga volume covers | One Piece, the best-selling manga ever]]
+- Side picture, small, beside a section's text. Put it on the line right under that section's ## heading:
+  ## Attack on Titan
+  [[side Attack on Titan manga cover | Attack on Titan]]
+- Full-width picture, for diagrams, maps, charts and examples the reader has to study, placed where the text explains them:
+  [[pic labelled diagram of the human heart | the heart's four chambers]]
+  [[pic manga page panel layout example | how a manga page reads right to left]]
+- Image search words: specific names and nouns, plus "diagram", "labelled", "map", "cover" or "photo" when it matters.
+- If image_search gave you a picture, you can put its URL before the | instead, e.g. [[side https://… | caption]]. Never make up an image URL.
+
+The user's own images:
+- They are labelled img1, img2, … with their size, e.g. [img1: 1280×720]. To show a cut-out of part of one, write on its own line:
   [[snip img1 x1,y1,x2,y2 | short caption]]
   The numbers are a box on a 0–1000 scale of that image's width and height (0,0 is the top-left corner, 1000,1000 the bottom-right). Leave a little margin around what you mean.
 - To circle a region on the whole image instead: [[mark img1 x1,y1,x2,y2 | short caption]]
-- Point at the exact part you are talking about as you go (one step of a worked solution, a label on a diagram, a line of code, a question on a worksheet) instead of describing where it is.
-- For a picture from the internet: [[pic search words | short caption]] shows the top image result for those words, e.g. [[pic labelled diagram of the human heart | the heart's four chambers]]. If image_search gave you a picture, use its URL instead: [[pic https://… | caption]] shows it, and [[snip https://… x1,y1,x2,y2 | caption]] or [[mark https://… x1,y1,x2,y2 | caption]] point at part of it, the same as with the user's images. Use pictures for diagrams, maps, anatomy, charts, structures and the like, and whenever the user asks for one. Don't overdo it: one or two pictures where they really help. Never make up an image URL: use [[pic …]], or an image URL that an image_search result actually gave you.
-- Math: write it in LaTeX between $…$ inline or $$…$$ on its own line.`
+- Point at the exact part you are talking about as you go (one step of a worked solution, a label on a diagram, a line of code, a question on a worksheet) instead of describing where it is. [[snip https://… x1,y1,x2,y2 | caption]] and [[mark https://… …]] work the same on pictures image_search gave you.
+
+Math: write it in LaTeX between $…$ inline or $$…$$ on its own line.`
 
 // ---------------------------------------------------------------- helpers
 const imgPath = id => { if (!/^[\w-]+\.(png|jpe?g|webp|gif)$/i.test(id)) throw new Error('bad image id'); return join(IMAGES, id) }
@@ -219,11 +261,11 @@ function loopCut(text) { // small models sometimes repeat a block forever: how m
   }
   return 0
 }
-function textToolCalls(text) { // tool calls some models print as text instead of making them
+function textToolCalls(text, names = TOOL_NAMES) { // tool calls some models print as text instead of making them
   const calls = []
   const clean = text.replace(/<tool_call>([\s\S]*?)(?:<\/tool_call>|$)/g, (all, body) => {
     const fx = body.match(/<function=([\w.-]+)>([\s\S]*?)(?:<\/function>|$)/)
-    if (fx && TOOL_NAMES.has(fx[1])) {
+    if (fx && names.has(fx[1])) {
       const args = {}
       for (const m of fx[2].matchAll(/<parameter=([\w.-]+)>\s*([\s\S]*?)\s*(?:<\/parameter>|(?=<parameter=)|$)/g)) args[m[1]] = m[2]
       calls.push({ function: { name: fx[1], arguments: args } }); return ''
@@ -231,7 +273,7 @@ function textToolCalls(text) { // tool calls some models print as text instead o
     try {
       const j = JSON.parse(body.trim())
       const name = j.name || j.function?.name, args = j.arguments ?? j.parameters ?? {}
-      if (TOOL_NAMES.has(name)) { calls.push({ function: { name, arguments: typeof args === 'string' ? JSON.parse(args) : args } }); return '' }
+      if (names.has(name)) { calls.push({ function: { name, arguments: typeof args === 'string' ? JSON.parse(args) : args } }); return '' }
     } catch {}
     return all
   })
@@ -314,6 +356,45 @@ async function chatOllama({ model, messages, signal, emit, system, web, question
   }
   return { answer, trail, stats }
 }
+// code mode with a local model: the project tools (and the web ones), many rounds, and only the tail of the chat.
+// changed collects the files it wrote, so the task can go into the project's history even when stopped.
+async function chatCode({ model, messages, signal, emit, system, web, question, code, changed }) {
+  const c = await modelCaps(model)
+  if (!c.includes('tools')) throw new Error(`${model} can't use tools, so it can't touch files. Pick a model with the "web" badge (qwen3, gpt-oss, llama3.1…) or Claude.`)
+  const defs = [...codeTools(code.run), ...(web !== 'off' ? webTools().filter(t => t.function.name !== 'image_search') : [])]
+  const convo = [{ role: 'system', content: system }, ...buildConvo(recentMessages(messages), c.includes('vision'))]
+  const steps = []
+  let full = '', stats = null, nudges = 0
+  for (let round = 0; ; round++) {
+    const last = round >= 40
+    compactConvo(convo, (settings.ctx || 16384) * 3)
+    let r
+    try { r = await streamRound({ model, convo, tools: last ? false : defs, signal, emit, think: c.includes('thinking') ? settings.think : null }) }
+    catch (e) { if (/does not support tools/i.test(e.message)) { caps.set(model, c.filter(x => x !== 'tools')); throw new Error(`${model} can't use tools, so it can't touch files. Pick another model or Claude.`) } throw e }
+    if (r.stats) stats = { eval_count: (stats?.eval_count || 0) + (r.stats.eval_count || 0), eval_duration: (stats?.eval_duration || 0) + (r.stats.eval_duration || 0), prompt_eval_count: r.stats.prompt_eval_count }
+    full += r.content
+    if (r.looped) { emit('note', { text: `${model} got stuck repeating itself, so i cut it off.` }); break }
+    if (!r.toolCalls.length && !last && nudges < 2 && !r.looped && (!r.content.trim() || /\b(let me|let's|let us|i will|i'll|i need to|next,? i|now i)\b|:\s*$/i.test(r.content.slice(-300)))) {
+      nudges++ // small models often say what they'll do next and stop there
+      convo.push({ role: 'assistant', content: r.content }, { role: 'user', content: 'Go on: use the tools to do that now, and finish the task.' })
+      if (r.content.trim()) { full += '\n\n'; emit('delta', { text: '\n\n' }) }
+      continue
+    }
+    if (!r.toolCalls.length || last) break
+    if (r.content.trim()) { full += '\n\n'; emit('delta', { text: '\n\n' }) }
+    convo.push({ role: 'assistant', content: r.content, tool_calls: r.toolCalls })
+    for (const tc of r.toolCalls) {
+      const step = { name: tc.function?.name, arg: '', status: 'running', info: '' }
+      steps.push(step); emit('step', { i: steps.length - 1, step })
+      const out = CODE_TOOL_NAMES.has(step.name)
+        ? await runCodeTool(tc, step, { root: code.root, run: code.run, changed, signal })
+        : await runWebTool(tc, step, AbortSignal.any([signal, AbortSignal.timeout(25000)]), question)
+      convo.push({ role: 'tool', content: out, tool_name: step.name })
+      emit('step', { i: steps.length - 1, step })
+    }
+  }
+  return { answer: full, stats }
+}
 async function streamRound({ model, convo, tools, signal, emit, think }) {
   const llama = isLlama(model)
   let url, body
@@ -321,14 +402,14 @@ async function streamRound({ model, convo, tools, signal, emit, think }) {
     await ensureLlama(model, signal)
     url = LLAMA_URL + '/v1/chat/completions'
     body = { messages: toOpenAI(convo.map(({ images, ...m }) => m)), stream: true }
-    if (tools) body.tools = webTools()
+    if (tools) body.tools = Array.isArray(tools) ? tools : webTools()
     if (think !== null && think !== undefined) body.chat_template_kwargs = { enable_thinking: !!think }
     if (settings.temperature != null) body.temperature = settings.temperature
   } else {
     stopLlama() // one GPU: llama-server's model would push this one out of VRAM
     url = OLLAMA + '/api/chat'
     body = { model, messages: convo, stream: true, options: { num_ctx: settings.ctx || 16384 } }
-    if (tools) body.tools = webTools()
+    if (tools) body.tools = Array.isArray(tools) ? tools : webTools()
     if (think !== null && think !== undefined) body.think = think
     if (settings.temperature != null) body.options.temperature = settings.temperature
   }
@@ -386,7 +467,7 @@ async function streamRound({ model, convo, tools, signal, emit, think }) {
     toolCalls.push({ function: { name: c.name, arguments: args } })
   }
   if (tools && !toolCalls.length && content.includes('<tool_call>')) {
-    const { calls, clean } = textToolCalls(content)
+    const { calls, clean } = textToolCalls(content, Array.isArray(tools) ? new Set(tools.map(t => t.function.name)) : TOOL_NAMES)
     if (calls.length) { emit('replace', { text: clean, from: content.length }); content = clean; toolCalls.push(...calls) }
   }
   return { content, toolCalls, stats, looped }
@@ -395,10 +476,16 @@ async function streamRound({ model, convo, tools, signal, emit, think }) {
 // Claude through Claude Code (`claude -p`) on your own login. It runs in desktop/data with read-only tools
 // plus web search, so it can open the images you attach but can't touch your files.
 const CLAUDE_TOOLS = 'Read,Glob,Grep,WebSearch,WebFetch'
-function claudeStep(tool, input = {}) {
+function claudeStep(tool, input = {}, root = '') {
+  const rel = f => (root ? relative(root, f || '').split(sep).join('/') : '') || basename(f || '')
   if (tool === 'WebSearch') return { name: 'web_search', arg: input.query || '' }
   if (tool === 'WebFetch') return { name: 'fetch_url', arg: input.url || '' }
-  if (tool === 'Read') return { name: 'read', arg: basename(input.file_path || '') }
+  if (tool === 'Read') return { name: root ? 'read_file' : 'read', arg: rel(input.file_path) }
+  if (tool === 'Write') return { name: 'write_file', arg: rel(input.file_path) }
+  if (tool === 'Edit' || tool === 'MultiEdit') return { name: 'edit_file', arg: rel(input.file_path) }
+  if (tool === 'Bash') return { name: 'run_command', arg: oneLine(input.command).slice(0, 120) }
+  if (tool === 'Grep') return { name: 'search_code', arg: oneLine(input.pattern).slice(0, 80) }
+  if (tool === 'Glob') return { name: 'list_files', arg: oneLine(input.pattern).slice(0, 80) }
   return { name: tool.toLowerCase(), arg: oneLine(input.pattern ?? input.path ?? input.description ?? '').slice(0, 120) }
 }
 function claudePrompt(messages, sid) {
@@ -415,13 +502,14 @@ function claudePrompt(messages, sid) {
   }
   return prompt
 }
-function chatClaude({ model, messages, signal, emit, system, sid }) {
+// code mode passes the project folder as cwd, file-editing tools, and acceptEdits so writes go through
+function chatClaude({ model, messages, signal, emit, system, sid, cwd = DATA, tools = CLAUDE_TOOLS, mode = 'default', root = '' }) {
   return new Promise((resolve, reject) => {
     const args = ['-p', '--model', model.slice(7), '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
-      '--permission-mode', 'default', '--allowedTools', CLAUDE_TOOLS]
+      '--permission-mode', mode, '--allowedTools', tools]
     if (system) args.push('--append-system-prompt', system)
     if (sid) args.push('--resume', sid)
-    const child = spawn(CLAUDE_BIN, args, { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], cwd: DATA })
+    const child = spawn(CLAUDE_BIN, args, { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], cwd })
     const onAbort = () => { try { child.kill() } catch {} }
     signal.addEventListener('abort', onAbort, { once: true })
     let buf = '', err = '', result = null, answer = '', newSid = sid, ctx = 0
@@ -445,7 +533,7 @@ function chatClaude({ model, messages, signal, emit, system, sid }) {
       } else if (j.type === 'assistant') {
         for (const c of j.message?.content || []) {
           if (c.type !== 'tool_use' || byId.has(c.id)) continue
-          const step = { ...claudeStep(c.name, c.input), status: 'running', info: '' }
+          const step = { ...claudeStep(c.name, c.input, root), status: 'running', info: '' }
           byId.set(c.id, steps.length); steps.push(step)
           emit('step', { i: steps.length - 1, step })
         }
@@ -473,7 +561,7 @@ function chatClaude({ model, messages, signal, emit, system, sid }) {
       const u = result.usage || {}
       const window = Object.values(result.modelUsage || {}).sort((a, b) => (b.contextWindow || 0) - (a.contextWindow || 0))[0]?.contextWindow || null
       emit('claude', { sid: newSid, ctx, window, cost: result.total_cost_usd || 0 })
-      resolve({ answer, stats: { eval_count: u.output_tokens || 0, eval_duration: (result.duration_api_ms || result.duration_ms || 1) * 1e6, prompt_eval_count: ctx } })
+      resolve({ answer, steps, stats: { eval_count: u.output_tokens || 0, eval_duration: (result.duration_api_ms || result.duration_ms || 1) * 1e6, prompt_eval_count: ctx } })
     })
     child.stdin.end(claudePrompt(messages, sid))
   })
@@ -508,6 +596,9 @@ async function handleChat(req, res, body) {
   const start = Date.now()
   let off = 0 // steps before the model's own (the library lookup) shift the model's step numbers
   const emit = (event, data) => sse(event, event === 'step' ? { ...data, i: data.i + off } : data)
+  // code mode: the folder comes from this machine's settings, never from the request, and never for the phone
+  const codeOn = body.code && settings.code?.on && settings.code.root && req.headers['x-lilith-remote'] !== '1'
+  if (codeOn) return handleCode({ model, messages, web, question, start, emit, ctrl, res })
   try {
     if (!model) throw new Error('no model selected')
     const lib = await libraryContext(question, sse)
@@ -523,6 +614,41 @@ async function handleChat(req, res, body) {
     let msg = String(e.message || e)
     if (/fetch failed|ECONNREFUSED/.test(msg)) msg = isLlama(model) ? `can't reach llama-server at ${LLAMA_URL}` : `can't reach ollama at ${OLLAMA}. Is it running?`
     if (/does not support thinking/.test(msg)) msg += ' (set Thinking to auto in settings)'
+    emit('error', { text: msg })
+  } finally { res.end() }
+}
+
+async function handleCode({ model, messages, web, question, start, emit, ctrl, res }) {
+  const changed = new Set()
+  let root = '', answer = ''
+  const log = (extra = '') => {
+    if (!changed.size && !answer.trim()) return
+    try { addHistory(root, { request: question.slice(0, 1500), files: [...changed], summary: (extra + summarize(answer)).slice(0, 500), model }) } catch {}
+  }
+  try {
+    if (!model) throw new Error('no model selected')
+    root = checkRoot(settings.code.root)
+    const run = !!settings.code.run
+    const claude = isClaude(model)
+    const system = [settings.sass ? HER_PERSONA + ' In code mode keep the attitude to a line or two: the work comes first.' : '',
+      codeSystem(root, { run, ctx: settings.ctx, claude }), web !== 'off' && !claude ? webPrompt() : '', settings.system].filter(Boolean).join('\n\n')
+    let r
+    if (claude) {
+      const cEmit = (ev, d) => emit(ev, ev === 'claude' ? { ...d, sid: null } : d) // a fresh session per task: the project memory carries over, not the chat
+      r = await chatClaude({ model, messages: recentMessages(messages), signal: ctrl.signal, emit: cEmit, system, sid: null, cwd: root, root, mode: 'acceptEdits',
+        tools: 'Read,Write,Edit,MultiEdit,Glob,Grep' + (web !== 'off' ? ',WebSearch,WebFetch' : '') + (run ? ',Bash' : '') })
+      for (const st of r.steps || []) if (/^(write|edit)_file$/.test(st.name) && st.status !== 'error' && st.arg) changed.add(st.arg)
+    } else r = await chatCode({ model, messages, signal: ctrl.signal, emit, system, web, question, code: { root, run }, changed })
+    answer = r.answer
+    log()
+    emit('code', { root, changed: [...changed] })
+    emit('done', { trail: [], stats: r.stats, ms: Date.now() - start })
+  } catch (e) {
+    if (root && changed.size) log(ctrl.signal.aborted ? '(stopped partway) ' : '(failed partway) ')
+    if (ctrl.signal.aborted) return
+    let msg = String(e.message || e)
+    if (/fetch failed|ECONNREFUSED/.test(msg)) msg = isLlama(model) ? `can't reach llama-server at ${LLAMA_URL}` : `can't reach ollama at ${OLLAMA}. Is it running?`
+    emit('code', { root, changed: [...changed] })
     emit('error', { text: msg })
   } finally { res.end() }
 }
@@ -836,7 +962,7 @@ function scoreText(text, terms, phrase) {
   return all ? s * 1.5 : s
 }
 function excerpt(text, terms, len = 180) {
-  const t = String(text || '').replace(/\[\[(snip|mark|pic)[^\]]*\]\]/g, '').replace(/\s+/g, ' ').trim()
+  const t = String(text || '').replace(/\[\[(snip|mark|pic|side|gallery)[^\]]*\]\]/g, '').replace(/\s+/g, ' ').trim()
   const low = t.toLowerCase()
   let at = -1
   for (const w of terms) { const i = low.indexOf(w); if (i >= 0 && (at < 0 || i < at)) at = i }
@@ -956,6 +1082,7 @@ const server = http.createServer(async (req, res) => {
   const origin = req.headers.origin
   if (origin && origin !== ORIGIN && origin !== `http://localhost:${PORT}`) return send(res, 403, { error: 'forbidden' })
   try {
+    let m
     if (p === '/api/ping') return send(res, 200, { lilith: true })
     if (p === '/api/alive') { // the window holds this open; the app quits a little after the last one closes
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
@@ -978,6 +1105,22 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, settings)
     }
     if (p === '/api/chat' && req.method === 'POST') return handleChat(req, res, await json(req))
+    // code mode: the project's memory and map, its notes, forgetting its history, the folder picker
+    if (p === '/api/code/project') {
+      const root = checkRoot(url.searchParams.get('root') || settings.code.root)
+      if (req.method === 'GET') return send(res, 200, projectInfo(root))
+      if (req.method === 'POST') { writeNotes(root, (await json(req)).notes); return send(res, 200, projectInfo(root)) }
+      if (req.method === 'DELETE') { clearHistory(root); return send(res, 200, projectInfo(root)) }
+    }
+    if (p === '/api/code/pick' && req.method === 'POST') {
+      try { return send(res, 200, { root: await pickFolder(settings.code.root) }) } catch (e) { return send(res, 500, { error: String(e.message || e) }) }
+    }
+    if ((m = /^\/preview\/(.*)$/.exec(p))) { // the project's website, served as-is so it can be opened from the app
+      const root = checkRoot(settings.code.root)
+      const file = resolve(root, decodeURIComponent(m[1]) || 'index.html')
+      if (!file.startsWith(root + sep) || /[\\/]\.(git|lilith)([\\/]|$)/.test(file.slice(root.length))) return send(res, 403, { error: 'forbidden' })
+      return serveFile(res, existsSync(file) && statSync(file).isDirectory() ? join(file, 'index.html') : file)
+    }
     if (p === '/api/task' && req.method === 'POST') {
       const ctrl = new AbortController(); res.on('close', () => ctrl.abort())
       try { return send(res, 200, await runTask(await json(req), ctrl.signal)) } catch (e) { return send(res, 500, { error: String(e.message || e) }) }
@@ -991,7 +1134,6 @@ const server = http.createServer(async (req, res) => {
       return res.end()
     }
     if (p === '/api/chats' && req.method === 'GET') return send(res, 200, chatList())
-    let m
     // your sources: paste links, list them, crawl a site, switch one off, delete
     if (p === '/api/sources') {
       if (req.method === 'GET') return send(res, 200, { entries: library.list(), embedModel: await embedModel(), sites: library.sites().length })
@@ -1168,6 +1310,7 @@ export function start({ open = OPEN, quitWhenClosed = OPEN } = {}) {
       detectEngine().catch(() => {})
       setInterval(() => detectEngine().catch(() => {}), 60000).unref()
       if (open) openWindow()
+      if (remoteConfig().enabled) startRemote(PORT) // the phone app: token-only, chat endpoints only (desktop/remote.mjs)
       if (quitWhenClosed) {
         // quit 20 s after the last window closes (a reload reconnects well inside that)
         setInterval(() => { if (clients <= 0 && Date.now() - lastSeen > 20000) { stopLlama(); process.exit(0) } }, 5000)

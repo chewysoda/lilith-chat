@@ -572,29 +572,33 @@ async function runTool(tc, step, signal, g = null) {
 
 // ---- image search: pictures and diagrams the model can show while it explains
 async function imageSearch(query, signal) {
+  let out = []
   if (engine === 'searxng') {
     try {
       const res = await fetch(`${cfg.searxng}/search?q=${encodeURIComponent(query)}&format=json&categories=images&safesearch=1`, { signal })
       if (res.ok) {
         const j = await res.json()
-        const out = (j.results || []).filter(r => r.img_src && /^https?:/.test(r.img_src))
+        out = (j.results || []).filter(r => r.img_src && /^https?:/.test(r.img_src))
           .map(r => ({ title: r.title || '', image: r.img_src, page: r.url || '', size: r.resolution || '' }))
-        if (out.length) return out.slice(0, 8)
+        if (out.length >= 4) return out.slice(0, 8)
       }
     } catch (e) { if (signal?.aborted) throw e }
   }
-  const res = await fetch(`https://www.bing.com/images/search?q=${encodeURIComponent(query)}&form=HDRSC2&first=1&safeSearch=Moderate`, { headers: { ...UA, accept: 'text/html' }, signal })
-  if (!res.ok) throw new Error(`image search failed: HTTP ${res.status}`)
+  // a gallery needs a few pictures: SearXNG sometimes finds only one or two (often off-topic), so Bing tops it up
+  let res
+  try { res = await fetch(`https://www.bing.com/images/search?q=${encodeURIComponent(query)}&form=HDRSC2&first=1&safeSearch=Moderate`, { headers: { ...UA, accept: 'text/html' }, signal }) }
+  catch (e) { if (out.length && !signal?.aborted) return out; throw e }
+  if (!res.ok) { if (out.length) return out; throw new Error(`image search failed: HTTP ${res.status}`) }
   const html = await res.text()
-  const out = []
+  const bing = []
   for (const m of html.matchAll(/\bm="(\{[^"]+\})"/g)) {
     try {
       const j = JSON.parse(decode(m[1]))
-      if (j.murl && /^https?:/.test(j.murl)) out.push({ title: decode(j.t || ''), image: j.murl, page: j.purl || '', size: '' })
+      if (j.murl && /^https?:/.test(j.murl)) bing.push({ title: decode(j.t || ''), image: j.murl, page: j.purl || '', size: '' })
     } catch {}
-    if (out.length >= 8) break
+    if (bing.length >= 8) break
   }
-  return out
+  return bing.length ? [...bing, ...out.filter(o => !bing.some(b => b.image === o.image))].slice(0, 8) : out
 }
 
 export const TOOLS = [

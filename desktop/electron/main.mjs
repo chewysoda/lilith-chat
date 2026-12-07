@@ -76,7 +76,8 @@ function createWindow() {
 
   // links to the web open in your browser; the app window only ever shows lilith
   const inside = u => u.startsWith(origin + '/')  || u === origin
-  win.webContents.setWindowOpenHandler(({ url }) => { if (/^(https?|mailto):/.test(url) && !inside(url)) shell.openExternal(url); return { action: 'deny' } })
+  const preview = u => u.startsWith(origin + '/preview/') // code mode's site preview: a real browser, with devtools
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^(https?|mailto):/.test(url) && (!inside(url) || preview(url))) shell.openExternal(url); return { action: 'deny' } })
   win.webContents.on('will-navigate', (e, url) => { if (!inside(url)) { e.preventDefault(); if (/^(https?|mailto):/.test(url)) shell.openExternal(url) } })
   // right-click: spelling fixes, copy and paste
   win.webContents.on('context-menu', (_, p) => {

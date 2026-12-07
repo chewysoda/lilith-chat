@@ -1,0 +1,114 @@
+// lilith remote: lets the Android app (or anything holding the pairing token) chat with lilith on this PC.
+//
+//   node desktop/remote.mjs on       turn it on and print the address and token to type into the phone
+//   node desktop/remote.mjs off      turn it off
+//   node desktop/remote.mjs pair     print them again
+//   node desktop/remote.mjs new      make a new token (the old one stops working)
+//
+// When it's on, the desktop server opens a second port (7478, or LILITH_REMOTE_PORT) on every network
+// interface. It is not the main server: every request needs the token, and only the chat endpoints pass
+// through (no settings, snipping, microphone, files or shell). Use it over Tailscale or your home Wi-Fi;
+// don't forward the port to the internet, since it is plain http.
+import http from 'node:http'
+import os from 'node:os'
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { join, dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { randomBytes, timingSafeEqual } from 'node:crypto'
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const DATA = process.env.LILITH_DATA || join(HERE, 'data')
+const FILE = join(DATA, 'remote.json')
+export const REMOTE_PORT = +(process.env.LILITH_REMOTE_PORT || 7478)
+
+const ALPHA = 'abcdefghjkmnpqrstuvwxyz23456789' // no 0/o, 1/l/i: easy to type on a phone
+const newToken = () => [...randomBytes(24)].map(b => ALPHA[b % ALPHA.length]).join('').match(/.{4}/g).join('-')
+
+function load() { try { return JSON.parse(readFileSync(FILE, 'utf8')) } catch { return {} } }
+function save(c) { mkdirSync(DATA, { recursive: true }); writeFileSync(FILE, JSON.stringify(c, null, 2)) }
+export function remoteConfig() {
+  const c = load()
+  if (!c.token) { c.token = newToken(); c.enabled ??= false; save(c) }
+  return c
+}
+
+// what the phone may reach: method + path
+const ALLOW = [
+  ['GET', /^\/api\/ping$/],
+  ['GET', /^\/api\/state$/],
+  ['POST', /^\/api\/chat$/],
+  ['GET', /^\/api\/chats$/],
+  ['GET', /^\/api\/chats\/[\w-]{4,60}$/],
+  ['PUT', /^\/api\/chats\/[\w-]{4,60}$/],
+  ['DELETE', /^\/api\/chats\/[\w-]{4,60}$/],
+  ['POST', /^\/api\/images$/],
+  ['GET', /^\/img\/[\w.-]+$/],
+]
+
+const norm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '')
+function tokenOk(given, token) {
+  const a = Buffer.from(norm(given)), b = Buffer.from(norm(token))
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+
+// a few wrong tokens and that address waits a while
+const fails = new Map()
+const blocked = ip => { const f = fails.get(ip); return f && f.n >= 8 && Date.now() - f.at < 10 * 60e3 }
+const failed = ip => { const f = fails.get(ip) || { n: 0, at: 0 }; if (Date.now() - f.at > 10 * 60e3) f.n = 0; f.n++; f.at = Date.now(); fails.set(ip, f) }
+
+export function startRemote(localPort) {
+  const { token } = remoteConfig()
+  const server = http.createServer((req, res) => {
+    const ip = req.socket.remoteAddress || ''
+    const deny = (code, error) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error })) }
+    if (blocked(ip)) return deny(429, 'too many wrong tokens, wait 10 minutes')
+    const auth = /^Bearer (.+)$/i.exec(req.headers.authorization || '')?.[1]
+    if (!tokenOk(auth, token)) { failed(ip); return deny(401, 'wrong token') }
+    fails.delete(ip)
+    const path = new URL(req.url, 'http://x').pathname
+    if (!ALLOW.some(([m, re]) => m === req.method && re.test(path))) return deny(403, 'not available remotely')
+
+    const headers = { ...req.headers, host: `127.0.0.1:${localPort}` }
+    delete headers.authorization; delete headers.origin; delete headers.referer
+    headers['x-lilith-remote'] = '1' // the server turns code mode off for these: the phone never gets files or a shell
+    const up = http.request({ host: '127.0.0.1', port: localPort, path: req.url, method: req.method, headers }, r => {
+      res.writeHead(r.statusCode || 502, r.headers)
+      r.pipe(res)
+    })
+    up.on('error', e => { if (!res.headersSent) deny(502, String(e.message || e)); else res.end() })
+    res.on('close', () => up.destroy()) // the phone left: stop the reply on the PC too
+    req.pipe(up)
+  })
+  server.on('error', e => console.error(`lilith remote: couldn't open port ${REMOTE_PORT}: ${e.message}`))
+  server.listen(REMOTE_PORT, '0.0.0.0', () => console.log(`lilith remote: listening on port ${REMOTE_PORT}`))
+  return server
+}
+
+export function addresses() {
+  const out = []
+  for (const [name, list] of Object.entries(os.networkInterfaces()))
+    for (const a of list || []) if (a.family === 'IPv4' && !a.internal)
+      out.push({ name, ip: a.address, tailscale: /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(a.address) || /tailscale/i.test(name) })
+  return out.sort((a, b) => b.tailscale - a.tailscale)
+}
+
+function printPairing(c) {
+  console.log(`\nlilith remote is ${c.enabled ? 'ON' : 'OFF'}\n`)
+  console.log('In the Android app, enter:\n')
+  for (const a of addresses()) console.log(`  address  ${a.ip}:${REMOTE_PORT}   ${a.tailscale ? '(Tailscale: works anywhere)' : `(${a.name}: same Wi-Fi only)`}`)
+  console.log(`  token    ${c.token}\n`)
+  if (!addresses().some(a => a.tailscale)) console.log('Tailscale isn\'t running on this PC. Install it from tailscale.com to reach lilith away from home.\n')
+  if (c.enabled) console.log('Restart lilith (desktop app or `npm run web`) if it is already open.\n')
+}
+
+const DIRECT = !!process.argv[1] && fileURLToPath(import.meta.url).toLowerCase() === resolve(process.argv[1]).toLowerCase()
+if (DIRECT) {
+  const cmd = process.argv[2] || 'pair'
+  const c = remoteConfig()
+  if (cmd === 'on') c.enabled = true
+  else if (cmd === 'off') c.enabled = false
+  else if (cmd === 'new') c.token = newToken()
+  else if (cmd !== 'pair') { console.log('usage: node desktop/remote.mjs on | off | pair | new'); process.exit(1) }
+  save(c)
+  printPairing(c)
+}

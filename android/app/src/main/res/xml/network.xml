@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- lilith on your PC speaks plain http: over Tailscale it's inside WireGuard, at home it's your own Wi-Fi -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

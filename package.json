@@ -13,6 +13,8 @@
     "app": "electron .",
     "build:app": "node desktop/electron/build.mjs",
     "build:app:shortcut": "node desktop/electron/build.mjs --shortcut",
-    "web": "node desktop/server.mjs --open"
+    "web": "node desktop/server.mjs --open",
+    "remote": "node desktop/remote.mjs on && node desktop/server.mjs",
+    "remote:pair": "node desktop/remote.mjs pair"
   }
 }

@@ -1770,7 +1770,7 @@ async function send(text, opts = {}) {
   for (const a of attach.filter(a => a.error)) note(`couldn't attach ${a.name}: ${a.error}`, true)
   const files = attach.filter(a => !a.error)
   if (files.some(a => a.kind === 'image') && !(await modelCaps(cfg.model)).includes('vision'))
-    note(`${shortModel(cfg.model)} can't see images, so they'll be skipped. try a vision model (gemma4, qwen2.5vl, llava).`, true)
+    note(`${shortModel(cfg.model)} can't see images, so they'll be skipped. try a vision model (qwen4, gemma4, qwen2.5vl).`, true)
   // `!command` output since your last message goes to the model with this one, like Claude Code's bash mode
   const shellCtx = shellContext()
   msgs.push({ role: 'user', content: text, time: Date.now(), opts, ...(files.length ? { attach: files } : {}), ...(shellCtx ? { shellCtx } : {}) })

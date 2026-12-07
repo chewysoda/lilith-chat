@@ -110,12 +110,23 @@ function parseBox(s) {
 // web pictures the model points at: their size once loaded, so a snip of one can be laid out
 const webSize = new Map() // proxied url -> { w, h } | 'loading' | 'bad'
 const proxied = u => '/api/proxy?u=' + encodeURIComponent(u)
+// small models copy the example's placeholder ("search words") instead of naming the thing: search the caption then
+const PLACEHOLDER = /^(search[ _-]?(words|terms|query)|query|keywords?|words|image|picture|photo|\.\.\.|…)$/i
+const searchFor = (q, caption) => { q = q.trim(); return !q || PLACEHOLDER.test(q) ? (caption || '').trim() || 'photo' : q }
 function directive(kind, rest, caption, labels) {
   const cap = caption ? esc(caption.trim()) : ''
   const web = /^(https?:\/\/\S+)\s*(.*)$/i.exec(rest.trim())
+  if (kind === 'gallery') {
+    const q = searchFor(web ? '' : rest, caption)
+    return `<figure class="gallery" data-q="${esc(q)}"><div class="tiles"><div class="wait">finding pictures of “${esc(q)}”…</div></div>${cap ? `<figcaption>${cap}</figcaption>` : ''}</figure>`
+  }
+  if (kind === 'side') {
+    if (web) return `<figure class="pic side" data-src="${esc(proxied(web[1]))}" data-cap="${cap}"><div class="frame"><img src="${esc(proxied(web[1]))}" alt="${cap}"></div><figcaption>${cap}</figcaption></figure>`
+    return `<figure class="pic side" data-q="${esc(searchFor(rest, caption))}"><div class="frame"><div class="wait">finding a picture…</div></div><figcaption>${cap}</figcaption></figure>`
+  }
   if (kind === 'pic') {
     if (web) return `<figure class="pic" data-src="${esc(proxied(web[1]))}" data-cap="${cap}"><div class="frame"><img src="${esc(proxied(web[1]))}" alt="${cap}"></div><figcaption>${cap}</figcaption></figure>`
-    const q = rest.trim()
+    const q = searchFor(rest, caption)
     return `<figure class="pic" data-q="${esc(q)}"><div class="frame"><div class="wait">finding a picture of “${esc(q)}”…</div></div><figcaption>${cap}</figcaption></figure>`
   }
   let im, b
@@ -152,19 +163,20 @@ function directive(kind, rest, caption, labels) {
 function renderMd(text, labels = labelMap()) {
   const slots = []
   const slot = html => `@@L${slots.push(html) - 1}@@`
+  const fig = html => `@@F${slots.push(html) - 1}@@`
   const math = (tex, display) => { try { return katex.renderToString(tex, { displayMode: display, throwOnError: false, strict: 'ignore' }) } catch { return esc(tex) } }
-  // only outside code: math, and [[snip|mark|pic …]]
+  // only outside code: math, and [[snip|mark|pic|side|gallery …]]
   const parts = String(text).split(/(```[\s\S]*?(?:```|$)|`[^`\n]+`)/g)
   for (let i = 0; i < parts.length; i += 2) {
     parts[i] = parts[i]
-      .replace(/\[\[\s*(snip|mark|pic)\s+([^\]|]+?)\s*(?:\|\s*([^\]]*?))?\s*\]\]/gi, (_, k, r, c) => slot(directive(k.toLowerCase(), r, c, labels)))
+      .replace(/\[\[\s*(snip|mark|pic|side|gallery)\s+([^\]|]+?)\s*(?:\|\s*([^\]]*?))?\s*\]\]/gi, (_, k, r, c) => fig(directive(k.toLowerCase(), r, c, labels)))
       .replace(/\$\$([\s\S]+?)\$\$/g, (_, t) => slot(math(t, true)))
       .replace(/\\\[([\s\S]+?)\\\]/g, (_, t) => slot(math(t, true)))
       .replace(/\\\((.+?)\\\)/g, (_, t) => slot(math(t, false)))
       .replace(/(?<![\\$\w])\$(?![\s$])([^$\n]+?)(?<![\s\\])\$(?![\w$])/g, (all, t) => /^\d+([.,]\d+)?$/.test(t.trim()) ? all : slot(math(t, false)))
   }
   let html = DOMPurify.sanitize(marked.parse(parts.join('')), { ADD_ATTR: ['target'] })
-  html = html.replace(/<p>\s*(@@L\d+@@)\s*<\/p>/g, '$1').replace(/@@L(\d+)@@/g, (_, n) => slots[+n] ?? '')
+  html = html.replace(/<p>\s*((?:@@F\d+@@\s*)+)/g, '$1<p>').replace(/<p>\s*<\/p>/g, '').replace(/@@[LF](\d+)@@/g, (_, n) => slots[+n] ?? '')
   return html
 }
 function hydrate(el) {
@@ -192,6 +204,7 @@ function hydrate(el) {
   for (const f of $$('figure.snip, figure.mark', el)) f.onclick = () => lightbox(f.dataset.src, f.dataset.label === 'web' ? f.dataset.cap : `${f.dataset.label} · ${f.dataset.cap}`, f.dataset.box.split(',').map(Number))
   for (const f of $$('figure.websnip', el)) measureWeb(f)
   for (const f of $$('figure.pic', el)) hydratePic(f)
+  for (const f of $$('figure.gallery', el)) hydrateGallery(f)
 }
 // a web picture a snip or mark points at: measure it, then draw the real figure (a dead link becomes a picture search)
 function measureWeb(f) {
@@ -233,6 +246,34 @@ function picFigure(q, cap = q) {
   f.innerHTML = `<div class="frame"><div class="wait">finding a picture…</div></div><figcaption>${esc(cap)}</figcaption>`
   return f
 }
+function lookup(q) {
+  picCache.set(q, 'loading')
+  getJ('/api/imagesearch?q=' + encodeURIComponent(q))
+    .then(j => picCache.set(q, j.images?.length ? { images: j.images, i: 0 } : { error: j.error || 'no pictures found' }))
+    .catch(e => picCache.set(q, { error: e.message }))
+    .finally(() => rehydrate(q))
+}
+function rehydrate(q) {
+  $$('figure.pic').filter(x => x.dataset.q === q).forEach(hydratePic)
+  $$('figure.gallery').filter(x => x.dataset.q === q).forEach(hydrateGallery)
+}
+// a row of photos from one search; a gallery with nothing to show disappears instead of showing an error
+function hydrateGallery(f) {
+  const q = f.dataset.q, c = picCache.get(q), tiles = f.querySelector('.tiles')
+  if (!c) return lookup(q)
+  if (c === 'loading' || f.dataset.done) return
+  if (c.error) { f.hidden = true; return }
+  f.dataset.done = 1
+  const ims = c.images.slice(0, 4)
+  const count = () => { const n = $$('.tile:not([hidden])', tiles).length; tiles.className = `tiles n${n}`; f.hidden = !n }
+  tiles.innerHTML = ims.map(im => `<button type="button" class="tile"><img src="/api/proxy?u=${encodeURIComponent(im.image)}" alt="${esc(im.title || '')}"></button>`).join('')
+  $$('.tile', tiles).forEach((b, i) => {
+    const img = b.querySelector('img'), im = ims[i]
+    img.onerror = () => { b.hidden = true; count() }
+    b.onclick = () => lightbox(img.src, im.title || f.querySelector('figcaption')?.textContent || '')
+  })
+  count()
+}
 function hydratePic(f) {
   if (f.dataset.src) {
     const img = f.querySelector('img')
@@ -245,22 +286,15 @@ function hydratePic(f) {
   }
   const q = f.dataset.q, c = picCache.get(q)
   const frame = f.querySelector('.frame')
-  if (!c) {
-    picCache.set(q, 'loading')
-    getJ('/api/imagesearch?q=' + encodeURIComponent(q))
-      .then(j => picCache.set(q, j.images?.length ? { images: j.images, i: 0 } : { error: j.error || 'no pictures found' }))
-      .catch(e => picCache.set(q, { error: e.message }))
-      .finally(() => $$('figure.pic').filter(x => x.dataset.q === q).forEach(hydratePic))
-    return
-  }
+  if (!c) return lookup(q)
   if (c === 'loading') return
   if (c.error) { frame.innerHTML = `<div class="wait">no picture: ${esc(c.error)}</div>`; return }
   const im = c.images[c.i]
   frame.innerHTML = `<img src="/api/proxy?u=${encodeURIComponent(im.image)}" alt="${esc(im.title)}"><div class="nav">${c.images.length > 1 ? `<button data-d="-1" title="another picture">‹</button><button data-d="1" title="another picture">›</button>` : ''}</div>`
   const img = frame.querySelector('img')
-  img.onerror = () => { if (c.images.length > 1 && !img.dataset.skip) { img.dataset.skip = 1; c.images.splice(c.i, 1); c.i %= c.images.length; $$('figure.pic').filter(x => x.dataset.q === q).forEach(hydratePic) } else frame.innerHTML = `<div class="wait">picture wouldn't load</div>` }
+  img.onerror = () => { if (c.images.length > 1 && !img.dataset.skip) { img.dataset.skip = 1; c.images.splice(c.i, 1); c.i %= c.images.length; rehydrate(q) } else frame.innerHTML = `<div class="wait">picture wouldn't load</div>` }
   img.onclick = () => lightbox(img.src, im.title)
-  for (const b of $$('.nav button', frame)) b.onclick = e => { e.stopPropagation(); c.i = (c.i + +b.dataset.d + c.images.length) % c.images.length; $$('figure.pic').filter(x => x.dataset.q === q).forEach(hydratePic) }
+  for (const b of $$('.nav button', frame)) b.onclick = e => { e.stopPropagation(); c.i = (c.i + +b.dataset.d + c.images.length) % c.images.length; rehydrate(q) }
   let cap = f.querySelector('figcaption')
   cap.querySelector('a')?.remove()
   if (im.page) { const a = document.createElement('a'); a.href = im.page; a.target = '_blank'; a.rel = 'noreferrer'; try { a.textContent = new URL(im.page).hostname.replace(/^www\./, '') } catch { a.textContent = 'source' } cap.append(a) }
@@ -276,8 +310,8 @@ $('#lightbox').onclick = () => { $('#lightbox').hidden = true }
 const log = $('#log')
 const atBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < 80
 const toBottom = () => { log.scrollTop = log.scrollHeight }
-function stepIcon(s) { return icon(s.status === 'running' ? 'spin' : s.status === 'error' ? 'x' : { web_search: 'search', fetch_url: 'link', image_search: 'image', read: 'eye', search_sources: 'book' }[s.name] || 'file') }
-function stepText(s) { return ({ web_search: 'searched', fetch_url: 'read', image_search: 'pictures of', read: 'looked at', search_sources: 'your sources:' }[s.name] || s.name) }
+function stepIcon(s) { return icon(s.status === 'running' ? 'spin' : s.status === 'error' ? 'x' : { web_search: 'search', fetch_url: 'link', image_search: 'image', read: 'eye', search_sources: 'book', read_file: 'eye', list_files: 'tree', file_graph: 'tree', search_code: 'search', run_command: 'code', remember: 'book' }[s.name] || 'file') }
+function stepText(s) { return ({ web_search: 'searched', fetch_url: 'read', image_search: 'pictures of', read: 'looked at', search_sources: 'your sources:', read_file: 'read', write_file: 'wrote', edit_file: 'edited', list_files: 'listed', search_code: 'searched code for', file_graph: 'traced', run_command: 'ran', remember: 'noted' }[s.name] || s.name) }
 function msgHtml(m, i) {
   if (m.role === 'note') return `<div class="msg note${m.error ? ' err' : ''}">${esc(m.content)}</div>`
   if (m.role === 'user') {
@@ -297,8 +331,9 @@ function assistantInner(m) {
   const live = gen?.msg === m
   const body = m.content ? `<div class="body md${live ? ' cursor' : ''}">${renderMd(m.content)}</div>` : live && !m.thinking ? `<div class="waiting">${esc(gen.phase === 'tool' ? 'looking things up…' : 'thinking…')}</div>` : ''
   const err = m.error ? `<div class="err">✗ ${esc(m.error)}</div>` : m.stopped ? `<div class="err" style="color:var(--mute)">■ stopped</div>` : ''
+  const changed = m.changed?.length ? `<div class="changed">${icon('code')}changed ${m.changed.slice(0, 20).map(f => `<code>${esc(f)}</code>`).join('')}${m.changed.length > 20 ? ` +${m.changed.length - 20}` : ''}</div>` : ''
   const tools = live ? '' : `<div class="tools"><button data-act="copy">copy</button><button data-act="retry">retry</button><button data-act="speak">read aloud</button><button data-act="note">save as note</button><button data-act="cards">flashcards from this</button></div>`
-  return `<div class="who"><span class="name">✦ ${esc(shortModel(m.model))}</span><span class="meta">${meta}</span></div>${think}${steps}${body}${err}${tools}`
+  return `<div class="who"><span class="name">✦ ${esc(shortModel(m.model))}${m.code ? ' · code' : ''}</span><span class="meta">${meta}</span></div>${think}${steps}${body}${changed}${err}${tools}`
 }
 function renderLog() {
   $('#empty').hidden = !!chat?.messages.length
@@ -441,6 +476,7 @@ function drawTop() {
   $('#webBtn').innerHTML = icon('globe') + esc(WEB_LABEL[S.settings.web] || WEB_LABEL.auto) + (S.settings.web !== 'off' && extra.length ? `<span class="sub">${esc(extra.join(' · '))}</span>` : '')
   $('#webBtn').classList.toggle('off', S.settings.web === 'off')
   const st = S.settings.study || {}
+  drawCode()
   $('#studyChip').hidden = !st.topic
   $('#studyChip').innerHTML = `${icon('cap')}${esc(st.topic)} <span class="sub">${esc(st.style || 'tutor')}</span>`
   drawStatus()
@@ -483,6 +519,101 @@ $('#settings').addEventListener('close', () => {
   })
   if (!pomo.running) pomoReset()
 })
+
+// ---------------------------------------------------------------- code mode: a project folder with its own memory
+const CODE_SAY = { read_file: a => `reading ${a}…`, write_file: a => `writing ${a}…`, edit_file: a => `fixing ${a}…`, run_command: a => `running ${a.slice(0, 40)}…`, search_code: () => 'digging through your code…', list_files: () => 'looking around…', remember: () => 'noting that down ✎' }
+const folderName = r => String(r || '').split(/[\\/]/).filter(Boolean).pop() || r
+let codeTab = 'history', codeInfo = null
+function drawCode() {
+  const c = S.settings.code || {}
+  const on = !!(c.on && c.root)
+  document.body.classList.toggle('coding', on)
+  $('#codeBtn').classList.toggle('on', on)
+  $('#codeLabel').innerHTML = on ? `code <span class="sub">${esc(folderName(c.root))}</span>` : 'code'
+  input.placeholder = on ? `tell me what to build or change in ${folderName(c.root)}` : 'ask anything, or paste a screenshot'
+}
+const ago = t => { const s = (Date.now() - t) / 1000; return s < 90 ? 'just now' : s < 5400 ? `${Math.round(s / 60)} min ago` : s < 129600 ? `${Math.round(s / 3600)} h ago` : new Date(t).toLocaleDateString() }
+function drawCodePane() {
+  const p = $('#codePane'), info = codeInfo
+  for (const b of $$('#codeTabs button')) b.classList.toggle('on', b.dataset.ct === codeTab)
+  if (!info) { p.innerHTML = ''; return }
+  if (codeTab === 'history') {
+    p.innerHTML = info.history.length ? info.history.map(h => `<div class="h"><span class="t">${esc(ago(h.t))}</span><div class="q">${esc(h.request || '(no message)')}</div>${h.summary ? `<div class="s">${esc(h.summary)}</div>` : ''}${h.files?.length ? `<div class="f">${h.files.map(f => `<code>${esc(f)}</code>`).join('')}</div>` : ''}</div>`).join('')
+      + `<div class="bar"><span class="hint">${info.history.length} task${info.history.length === 1 ? '' : 's'} remembered</span><button type="button" id="codeForget">forget history</button></div>`
+      : `<div class="empty">no tasks yet. whatever you ask for in code mode lands here, so the next request knows what happened.</div>`
+  } else if (codeTab === 'map') {
+    const files = info.files
+    p.innerHTML = files.length ? `<p class="hint">${files.length} files${info.truncated ? ' (cut short)' : ''}. this is what lilith sees before every task.</p>` + files.map(n => `<div class="node"><b>${esc(n.path)}</b> <span class="m">${n.lines ? `${n.lines} lines` : kfmt(n.size) + 'B'}</span>${n.defs.length ? `<div class="d">defines ${esc(n.defs.join(', '))}</div>` : ''}${n.deps.length ? `<div class="d">→ uses ${esc(n.deps.join(', '))}</div>` : ''}${n.usedBy.length ? `<div class="d">← used by ${esc(n.usedBy.join(', '))}</div>` : ''}</div>`).join('')
+      : `<div class="empty">the folder is empty. ask for something and i'll build it from scratch.</div>`
+  } else {
+    p.innerHTML = `<textarea id="codeNotes" spellcheck="false" placeholder="- built with vite + react&#10;- run it with npm run dev&#10;- keep the colours in src/theme.css">${esc(info.notes)}</textarea>
+      <div class="bar"><span class="hint">lilith reads these before every task, and adds to them when she learns something lasting</span><button type="button" id="codeSaveNotes">save notes</button></div>`
+  }
+}
+async function loadCodeProject(root) {
+  $('#codeMsg').textContent = ''
+  codeInfo = null
+  $('#codeProj').hidden = true; $('#codePreview').hidden = true
+  if (!root) return
+  try {
+    codeInfo = await getJ('/api/code/project?root=' + encodeURIComponent(root))
+    $('#codeRoot').value = codeInfo.root
+    $('#codeProj').hidden = false
+    $('#codePreview').hidden = !(codeInfo.preview && S.settings.code?.on && S.settings.code.root === codeInfo.root)
+    drawCodePane()
+  } catch (e) { $('#codeMsg').textContent = e.message }
+}
+function openCode() {
+  const c = S.settings.code || {}
+  $('#codeRoot').value = c.root || ''
+  $('#codeRun').checked = !!c.run
+  $('#codeRecent').innerHTML = (c.recent || []).filter(r => r !== c.root).slice(0, 6).map(r => `<button type="button" data-root="${esc(r)}" title="${esc(r)}">${esc(folderName(r))}</button>`).join('')
+  $('#codeOff').hidden = !c.on
+  $('#codeOn').textContent = c.on ? 'save' : 'start coding'
+  $('#codeDlg').showModal()
+  loadCodeProject(c.root)
+}
+$('#codeBtn').onclick = openCode
+$('#codeRecent').onclick = e => { const b = e.target.closest('[data-root]'); if (b) { $('#codeRoot').value = b.dataset.root; loadCodeProject(b.dataset.root) } }
+$('#codeRoot').addEventListener('change', () => loadCodeProject($('#codeRoot').value.trim()))
+$('#codePick').onclick = async () => {
+  $('#codeMsg').textContent = 'pick a folder in the window that opened…'
+  try { const r = await postJ('/api/code/pick', {}); $('#codeMsg').textContent = ''; if (r.root) { $('#codeRoot').value = r.root; loadCodeProject(r.root) } }
+  catch (e) { $('#codeMsg').textContent = e.message }
+}
+$('#codeTabs').onclick = e => { const b = e.target.closest('[data-ct]'); if (b) { codeTab = b.dataset.ct; drawCodePane() } }
+$('#codePane').addEventListener('click', async e => {
+  const root = codeInfo?.root
+  if (!root) return
+  if (e.target.id === 'codeForget') {
+    if (!confirm(`forget every task lilith remembers for ${folderName(root)}? the files and notes stay.`)) return
+    codeInfo = await getJ('/api/code/project?root=' + encodeURIComponent(root), { method: 'DELETE' }); drawCodePane()
+  }
+  if (e.target.id === 'codeSaveNotes') {
+    try { codeInfo = await postJ('/api/code/project?root=' + encodeURIComponent(root), { notes: $('#codeNotes').value }); toast('notes saved'); drawCodePane() } catch (err) { toast(err.message, true) }
+  }
+})
+$('#codeOn').onclick = async () => {
+  const root = $('#codeRoot').value.trim()
+  if (!root) return ($('#codeMsg').textContent = 'pick a project folder first')
+  try { codeInfo = await getJ('/api/code/project?root=' + encodeURIComponent(root)) } catch (e) { return ($('#codeMsg').textContent = e.message) }
+  const recent = [codeInfo.root, ...(S.settings.code?.recent || []).filter(r => r !== codeInfo.root)].slice(0, 8)
+  const was = S.settings.code?.on && S.settings.code.root === codeInfo.root
+  await saveSettings({ code: { on: true, root: codeInfo.root, run: $('#codeRun').checked, recent } })
+  $('#codeDlg').close()
+  const m = modelOf(S.settings.model)
+  if (m && m.kind !== 'claude' && !m.caps.includes('tools')) toast(`${shortModel(m.name)} can't use tools, so it can't edit files. Pick one with the "web" badge, or Claude.`, true)
+  if (!was) {
+    say(`code mode: ${folderName(codeInfo.root)}. tell me what to build ⌨`); setMood('happy')
+    if (chat?.messages.length) newChat()
+  }
+}
+$('#codeOff').onclick = async () => {
+  await saveSettings({ code: { ...(S.settings.code || {}), on: false } })
+  $('#codeDlg').close()
+  say('back to normal chat. the code can wait')
+}
+$('#codePreview').onclick = () => window.open('/preview/' + (codeInfo?.preview || ''), '_blank')
 
 // ---------------------------------------------------------------- your sources: sites and saved pages
 const busySrc = e => e.status === 'reading' || e.status === 'crawling'
@@ -723,7 +854,8 @@ async function send(text, { extraSystem = '' } = {}) {
   await reply({ extraSystem })
 }
 async function reply({ extraSystem = '' } = {}) {
-  const msg = { role: 'assistant', model: S.settings.model, content: '', thinking: '', steps: [], time: Date.now(), thinkOpen: !!S.settings.showThinking }
+  const coding = !!S.settings.code?.on
+  const msg = { role: 'assistant', model: S.settings.model, content: '', thinking: '', steps: [], time: Date.now(), thinkOpen: !!S.settings.showThinking, ...(coding ? { code: S.settings.code.root } : {}) }
   const history = chat.messages.filter(m => m.role !== 'note').map(({ thinkOpen, thinking, ...m }) => m)
   chat.messages.push(msg)
   renderLog()
@@ -735,7 +867,7 @@ async function reply({ extraSystem = '' } = {}) {
   try {
     const res = await fetch('/api/chat', {
       method: 'POST', headers: { 'content-type': 'application/json' }, signal: gen.ctrl.signal,
-      body: JSON.stringify({ model: msg.model, messages: history, web: S.settings.web, study: S.settings.study, extraSystem, claudeSid: isC ? chat.claude?.sid : null }),
+      body: JSON.stringify({ model: msg.model, messages: history, web: S.settings.web, study: S.settings.study, extraSystem, claudeSid: isC && !coding ? chat.claude?.sid : null, code: coding }),
     })
     if (!res.ok) throw new Error(await res.text())
     const reader = res.body.getReader(), dec = new TextDecoder()
@@ -765,9 +897,11 @@ async function reply({ extraSystem = '' } = {}) {
       else if (ev === 'replace') msg.content = msg.content.slice(0, msg.content.length - d.from) + d.text
       else if (ev === 'step') {
         msg.steps[d.i] = d.step; gen.phase = 'tool'
-        if (d.step.status === 'running') say(d.step.name === 'image_search' ? pick(HER.pics) : d.step.name === 'web_search' ? pick(HER.search) : d.step.name === 'search_sources' ? 'checking your sources…' : `reading ${d.step.arg || 'a page'}…`)
+        if (d.step.status === 'running' && CODE_SAY[d.step.name]) say(CODE_SAY[d.step.name](d.step.arg))
+        else if (d.step.status === 'running') say(d.step.name === 'image_search' ? pick(HER.pics) : d.step.name === 'web_search' ? pick(HER.search) : d.step.name === 'search_sources' ? 'checking your sources…' : `reading ${d.step.arg || 'a page'}…`)
       } else if (ev === 'note') chat.messages.splice(chat.messages.indexOf(msg), 0, { role: 'note', content: d.text, error: true })
       else if (ev === 'claude') chat.claude = { ...chat.claude, sid: d.sid, ctx: d.ctx, window: d.window || chat.claude?.window, cost: (chat.claude?.cost || 0) + (d.cost || 0) }
+      else if (ev === 'code') { msg.changed = d.changed; if (d.changed?.length) say(`touched ${d.changed.length} file${d.changed.length === 1 ? '' : 's'}. check my work ⌨`) }
       else if (ev === 'done') { msg.stats = d.stats; msg.ms = d.ms; if (d.trail?.length) msg.trail = d.trail }
       else if (ev === 'error') msg.error = d.text
       if (ev === 'note') renderLog(); else renderLive()
@@ -909,7 +1043,7 @@ $('.quick').onclick = e => {
 function chatSource() {
   if (!chat) return ''
   return chat.messages.filter(m => (m.role === 'user' || m.role === 'assistant') && m.content && !m.error)
-    .map(m => `${m.role === 'user' ? 'Student' : 'Tutor'}: ${m.content.replace(/\[\[(snip|mark|pic)[^\]]*\]\]/g, '')}${(m.files || []).map(f => `\n[file ${f.name}]\n${f.text.slice(0, 20000)}`).join('')}`).join('\n\n')
+    .map(m => `${m.role === 'user' ? 'Student' : 'Tutor'}: ${m.content.replace(/\[\[(snip|mark|pic|side|gallery)[^\]]*\]\]/g, '')}${(m.files || []).map(f => `\n[file ${f.name}]\n${f.text.slice(0, 20000)}`).join('')}`).join('\n\n')
 }
 async function task(kind, { topic = '', source = '', count = 10, ...extra }, busyEl, name = kind) {
   if (!S.settings.model) throw new Error('pick a model first')
@@ -1172,7 +1306,7 @@ function streakLine() {
 function plainSpeech(md) {
   return String(md)
     .replace(/```[\s\S]*?```/g, ' (code block) ')
-    .replace(/\[\[\s*(?:snip|mark|pic)\s+[^\]|]*\|\s*([^\]]*)\]\]/g, ' ($1) ').replace(/\[\[[^\]]*\]\]/g, ' ')
+    .replace(/\[\[\s*(?:snip|mark|pic|side|gallery)\s+[^\]|]*\|\s*([^\]]*)\]\]/g, ' ($1) ').replace(/\[\[[^\]]*\]\]/g, ' ')
     .replace(/\$\$[\s\S]+?\$\$/g, ' (formula) ')
     .replace(/\$([^$\n]+)\$/g, (_, t) => t.replace(/\\(frac|cdot|times|pi|sqrt)/g, ' $1 ').replace(/[\\{}^_]/g, ' '))
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
@@ -2017,6 +2151,12 @@ figcaption a { display: none; }
 .box { position: absolute; border: 2.5px solid #e8336f; border-radius: 8px; box-shadow: 0 0 0 9999px rgba(0,0,0,.35); }
 .pic .frame img { max-width: 100%; max-height: 320px; display: block; }
 .pic .nav, .bad-ref { display: none; }
+.md { display: flow-root; }
+.md h1, .md h2, .md h3, .md hr, .md pre, .md table, .gallery, .pic:not(.side) { clear: both; }
+.pic.side { float: right; width: 40%; margin: .2em 0 .6em 1em; }
+.pic.side .frame img { width: 100%; max-height: 200px; object-fit: cover; }
+.gallery .tiles { display: grid; grid-template-columns: repeat(var(--n, 3), 1fr); gap: 4px; height: 150px; border-radius: 6px; overflow: hidden; }
+.gallery .tiles img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .turn { margin-bottom: 12px; break-inside: auto; }
 .turn .who { font-size: 8.5pt; font-weight: 600; color: #c0265b; font-variant: all-small-caps; letter-spacing: .05em; margin-bottom: 2px; }
 .turn.user .who { color: #7c5cc4; }
@@ -2079,7 +2219,7 @@ async function exportPack() {
       const labels = labelMap()
       // web pictures: settle each [[pic]] on the image that's showing (or the first result)
       const qs = new Set()
-      for (const m of chat.messages) if (m.role === 'assistant') for (const x of String(m.content).matchAll(/\[\[\s*pic\s+([^\]|]+?)\s*(?:\|[^\]]*)?\]\]/gi)) qs.add(x[1].trim())
+      for (const m of chat.messages) if (m.role === 'assistant') for (const x of String(m.content).matchAll(/\[\[\s*(?:pic|side|gallery)\s+([^\]|]+?)\s*(?:\|[^\]]*)?\]\]/gi)) qs.add(x[1].trim())
       await Promise.all([...qs].filter(q => !picCache.get(q)?.images).map(q => getJ('/api/imagesearch?q=' + encodeURIComponent(q)).then(j => j.images?.length && picCache.set(q, { images: j.images, i: 0 })).catch(() => {})))
       const dead = []
       const turns = chat.messages.filter(m => (m.role === 'user' || m.role === 'assistant') && !m.error && (m.content || m.images?.length)).map(m => {
@@ -2105,6 +2245,16 @@ async function exportPack() {
       for (const t of turns) {
         if (!t.div) continue
         await settleWeb(t.div)
+        for (const f of $$('figure.gallery', t.div)) {
+          const q = f.dataset.q
+          const j = picCache.get(q)?.images ? { images: picCache.get(q).images } : await getJ('/api/imagesearch?q=' + encodeURIComponent(q)).catch(() => ({}))
+          const ims = (j.images || []).slice(0, 3)
+          if (!ims.length) { f.replaceWith(document.createTextNode('')); continue }
+          const tiles = f.querySelector('.tiles')
+          tiles.style.setProperty('--n', ims.length)
+          tiles.innerHTML = ims.map(im => `<img src="${proxied(im.image)}">`).join('')
+          dead.push(...$$('img', tiles))
+        }
         for (const f of $$('figure.pic', t.div)) {
           if (f.dataset.src || f.querySelector('.frame img')) continue
           const q = f.dataset.q

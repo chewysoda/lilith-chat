@@ -97,6 +97,19 @@ The same lilith in her own window, built for studying.
 
 Desktop data (chats, images, decks, notes, your sources library) lives in `desktop\data\`. It's gitignored.
 
+### Code mode
+
+The **code** button in the top bar points lilith at a project folder. She then builds and changes software and websites by working on the real files: she reads, writes and edits them, searches the code, and (if you tick *let it run commands*) runs installs, builds, tests and git in that folder.
+
+- **Each project has its own memory** in `<folder>\.lilith\` (it gitignores itself):
+  - `history.jsonl`: every task, with what was asked, which files changed and what was done
+  - `notes.md`: lasting facts like the stack, decisions and how to run it. You can edit them, and lilith adds to them.
+  - a **map** of the files, what each defines, and what imports or links what, rebuilt before every task
+- **The chat doesn't get in the way.** Each request carries that memory and only the last two exchanges, not the whole chat, and a long task drops old tool output once it gets big. A new chat on the same folder picks up where the last one left off.
+- Local models need tool support (the *web* badge, e.g. `qwen3`). Claude models run through Claude Code inside the folder, with a fresh session per task.
+- **preview site** opens the project's `index.html` in your browser.
+- She can't reach outside the folder or touch `.git` directly. The phone app never gets code mode.
+
 ## Web search
 
 lilith picks the best engine available and rechecks every 30 seconds:
@@ -162,3 +175,13 @@ Chats, settings and your sources library stay on your machine. Web searches and 
 ## License
 
 [MIT](LICENSE). The bundled libraries in `desktop/public/vendor/` (KaTeX, highlight.js, marked, pdf.js, DOMPurify, Cormorant font) keep their own licenses.
+
+## Phone app (Android)
+
+`android/` is a native Android app that chats with lilith on your PC: your models, web search, sources and Claude all run on the PC, and the phone shows the answers. Chats are saved on the PC, so they show up in the desktop app too.
+
+1. On the PC: `npm run remote`. It turns the remote port on (7478) and prints the address and a pairing token. To reach it away from home, install [Tailscale](https://tailscale.com) on the PC and the phone and use the `100.x.y.z` address.
+2. Allow the port once, in an admin PowerShell: `New-NetFirewallRule -DisplayName "lilith remote" -Direction Inbound -Protocol TCP -LocalPort 7478 -Action Allow -RemoteAddress 100.64.0.0/10,LocalSubnet`
+3. Install `android/Lilith.apk` on the phone, then enter the address and token.
+
+The remote port only passes the chat endpoints through, and only with the token (`node desktop/remote.mjs new` makes a new one, `off` turns it off). It's plain http, so use it over Tailscale or your own Wi-Fi and don't forward it to the internet. Build the app with `android\gradlew.bat assembleDebug` (needs JDK 17 and the Android SDK).
