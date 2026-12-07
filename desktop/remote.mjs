@@ -33,6 +33,17 @@ export function remoteConfig() {
   return c
 }
 
+// the settings dialog's phone switch: turn it on or off, or make a new token (the old one stops working at once)
+export function setRemote({ enabled, newToken: fresh } = {}) {
+  const c = remoteConfig()
+  if (typeof enabled === 'boolean') c.enabled = enabled
+  if (fresh) c.token = newToken()
+  save(c)
+  return c
+}
+// what the phone app's QR scanner reads: every address, Tailscale first, and the token
+export const pairLink = c => `lilith://pair?a=${encodeURIComponent(addresses().map(a => `${a.ip}:${REMOTE_PORT}`).join(','))}&t=${encodeURIComponent(c.token)}`
+
 // what the phone may reach: method + path
 const CHAT = /^\/api\/chats\/[\w-]{4,60}$/, SOURCE = /^\/api\/sources(\/[0-9a-f]{10}(\/(crawl|refresh|stop))?)?$/
 const ALLOW = [
@@ -46,6 +57,7 @@ const ALLOW = [
   ['GET', /^\/img\/[\w.-]+$/],
   ['GET', /^\/export\/[\w-]+\.html$/],
 ]
+export const allowed = (method, path) => ALLOW.some(([m, re]) => m === method && re.test(path))
 const cookieToken = c => /(?:^|;\s*)lilith_token=([^;]+)/.exec(c || '')?.[1]
 
 const norm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '')
@@ -59,9 +71,18 @@ const fails = new Map()
 const blocked = ip => { const f = fails.get(ip); return f && f.n >= 8 && Date.now() - f.at < 10 * 60e3 }
 const failed = ip => { const f = fails.get(ip) || { n: 0, at: 0 }; if (Date.now() - f.at > 10 * 60e3) f.n = 0; f.n++; f.at = Date.now(); fails.set(ip, f) }
 
-export function startRemote(localPort) {
-  const { token } = remoteConfig()
+let running = null
+export const remoteRunning = () => !!running
+// open or close the port to match the config; called at startup and whenever the switch changes
+export function applyRemote(localPort) {
+  const on = remoteConfig().enabled
+  if (on && !running) running = startRemote(localPort)
+  if (!on && running) { running.close(); running.closeAllConnections?.(); running = null; console.log('lilith remote: closed') }
+}
+
+function startRemote(localPort) {
   const server = http.createServer((req, res) => {
+    const { token } = remoteConfig() // read every time, so a new token takes over at once
     const ip = req.socket.remoteAddress || ''
     const deny = (code, error) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error })) }
     if (blocked(ip)) return deny(429, 'too many wrong tokens, wait 10 minutes')
@@ -69,7 +90,7 @@ export function startRemote(localPort) {
     if (!tokenOk(auth, token)) { failed(ip); return deny(401, 'wrong token') }
     fails.delete(ip)
     const path = new URL(req.url, 'http://x').pathname
-    if (!ALLOW.some(([m, re]) => m === req.method && re.test(path))) return deny(403, 'not available remotely')
+    if (!allowed(req.method, path)) return deny(403, 'not available remotely')
 
     const headers = { ...req.headers, host: `127.0.0.1:${localPort}` }
     delete headers.authorization; delete headers.cookie; delete headers.origin; delete headers.referer
@@ -90,7 +111,7 @@ export function startRemote(localPort) {
 export function addresses() {
   const out = []
   for (const [name, list] of Object.entries(os.networkInterfaces()))
-    for (const a of list || []) if (a.family === 'IPv4' && !a.internal)
+    for (const a of list || []) if (a.family === 'IPv4' && !a.internal && !/vEthernet|WSL|Hyper-V|VirtualBox|VMware|Loopback|docker/i.test(name)) // virtual adapters: no phone can reach those
       out.push({ name, ip: a.address, tailscale: /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(a.address) || /tailscale/i.test(name) })
   return out.sort((a, b) => b.tailscale - a.tailscale)
 }

@@ -13,6 +13,7 @@
 <script src="/vendor/purify.min.js"></script>
 <script src="/vendor/katex.min.js"></script>
 <script src="/vendor/highlight.min.js"></script>
+<script src="/vendor/qrcode.js"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -321,6 +322,22 @@
       <label class="tog"><input type="checkbox" id="sLibrary"> use my saved pages in every answer (when they match)</label>
       <label class="tog"><input type="checkbox" id="sEmbed"> rank passages by meaning, not just words <small id="sEmbedHint" class="hint"></small></label>
       <button type="button" id="sSources" class="ghost"><svg class="i" aria-hidden="true"><use href="#i-link"/></svg> manage sources…</button>
+    </fieldset>
+    <fieldset class="group" id="phoneSet">
+      <legend>your phone</legend>
+      <label class="tog"><input type="checkbox" id="sRemote"> let the lilith phone app connect <small id="sRemoteHint" class="hint"></small></label>
+      <div id="pairBox" hidden>
+        <div class="pair">
+          <div id="pairQr" aria-label="pairing QR code"></div>
+          <div class="pairInfo">
+            <p>open lilith on your phone and tap <b>scan QR code</b>. that's it.</p>
+            <div id="pairAddrs"></div>
+            <div class="pairTok">token <code id="pairTok"></code></div>
+            <button type="button" id="pairNew" class="ghost">new token</button>
+          </div>
+        </div>
+        <p class="hint">away from home: install <b>Tailscale</b> on this PC and the phone, then scan again. phone can't connect at home? Windows' firewall is probably blocking it: allow it once by pasting this into an <b>admin</b> PowerShell. <button type="button" id="pairFw" class="ghost">copy firewall command</button></p>
+      </div>
     </fieldset>
     <label>thinking <select id="sThink"><option value="auto">model default</option><option value="on">on</option><option value="off">off</option></select></label>
     <label class="tog"><input type="checkbox" id="sShowThink"> open thinking while it streams</label>

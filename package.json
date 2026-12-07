@@ -15,6 +15,7 @@
     "build:app:shortcut": "node desktop/electron/build.mjs --shortcut",
     "web": "node desktop/server.mjs --open",
     "remote": "node desktop/remote.mjs on && node desktop/server.mjs",
-    "remote:pair": "node desktop/remote.mjs pair"
+    "remote:pair": "node desktop/remote.mjs pair",
+    "test": "node --test \"test/*.test.mjs\""
   }
 }

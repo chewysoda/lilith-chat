@@ -14,7 +14,7 @@ import os from 'node:os'
 import { randomBytes } from 'node:crypto'
 import { TOOL_NAMES, webTools, runWebTool, webPrompt, sitesNote, detectEngine, engineName, configure as configureWeb, privateHost, UA, webSearch, imageSearch, fetchPage, WEB_DEFAULTS, LIBRARY_CHARS } from './web.mjs'
 import { createLibrary } from './library.mjs'
-import { remoteConfig, startRemote } from './remote.mjs'
+import { remoteConfig, applyRemote, setRemote, remoteRunning, addresses, pairLink, REMOTE_PORT } from './remote.mjs'
 import { checkRoot, codeSystem, codeTools, CODE_TOOL_NAMES, runCodeTool, recentMessages, compactConvo, addHistory, summarize, projectInfo, writeNotes, clearHistory, pickFolder } from './code.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -1106,6 +1106,12 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, settings)
     }
     if (p === '/api/chat' && req.method === 'POST') return handleChat(req, res, await json(req))
+    // the phone section in settings. Never reachable from the phone itself: it isn't in remote.mjs's allowlist
+    if (p === '/api/remote') {
+      if (req.method === 'POST') { setRemote(await json(req)); applyRemote(PORT) }
+      const c = remoteConfig()
+      return send(res, 200, { enabled: !!c.enabled, running: remoteRunning(), port: REMOTE_PORT, token: c.token, addresses: addresses(), link: pairLink(c) })
+    }
     // code mode: the project's memory and map, its notes, forgetting its history, the folder picker
     if (p === '/api/code/project') {
       const root = checkRoot(url.searchParams.get('root') || settings.code.root)
@@ -1314,7 +1320,7 @@ export function start({ open = OPEN, quitWhenClosed = OPEN } = {}) {
       detectEngine().catch(() => {})
       setInterval(() => detectEngine().catch(() => {}), 60000).unref()
       if (open) openWindow()
-      if (remoteConfig().enabled) startRemote(PORT) // the phone app: token-only, chat endpoints only (desktop/remote.mjs)
+      applyRemote(PORT) // the phone app's port, if it's switched on (desktop/remote.mjs)
       if (quitWhenClosed) {
         // quit 20 s after the last window closes (a reload reconnects well inside that)
         setInterval(() => { if (clients <= 0 && Date.now() - lastSeen > 20000) { stopLlama(); process.exit(0) } }, 5000)

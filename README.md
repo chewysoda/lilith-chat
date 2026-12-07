@@ -132,11 +132,13 @@ The **code** button in the top bar points lilith at a project folder. She then b
 
 On the phone: the menu button opens your chats and folders (long-press a chat to drag it), the top bar scrolls sideways to the rest of the tools, and back closes whatever is open. Updates to the desktop app reach the phone without reinstalling.
 
-1. On the PC: `npm run remote`. It turns the remote port on (7478) and prints the address and a pairing token. To reach it away from home, install [Tailscale](https://tailscale.com) on the PC and the phone and use the `100.x.y.z` address.
-2. Allow the port once, in an admin PowerShell: `New-NetFirewallRule -DisplayName "lilith remote" -Direction Inbound -Protocol TCP -LocalPort 7478 -Action Allow -RemoteAddress 100.64.0.0/10,LocalSubnet`
-3. Install `Lilith.apk` from [Releases](../../releases) on the phone (or build it, below), then enter the address and token.
+1. Install `Lilith.apk` from [Releases](../../releases) on the phone (or build it, below).
+2. On the PC: open lilith's **settings → your phone**, switch it on, and scan the QR code from the phone app. To use it away from home, install [Tailscale](https://tailscale.com) on the PC and the phone first; the code includes the Tailscale address.
+3. If the phone can't connect at home, Windows' firewall is blocking the port: the settings section has a button that copies the one-line fix for an admin PowerShell.
 
-The remote port only passes through what the phone needs (never snipping, the microphone, code mode or project files), and only with the token (`node desktop/remote.mjs new` makes a new one, `off` turns it off). It's plain http, so use it over Tailscale or your own Wi-Fi and don't forward it to the internet. Build the app with `android\gradlew.bat assembleDebug` (needs JDK 17 and the Android SDK); the APK lands in `androidppuild\outputspk\debug\`.
+**Share to lilith:** share a screenshot, a photo, a PDF or a link from any app and pick *Ask lilith*. It opens in a new chat, ready for your question.
+
+The remote port only passes through what the phone needs (never snipping, the microphone, code mode, project files or the phone settings themselves), and only with the token. *new token* in settings replaces it; `npm run remote` and `node desktop/remote.mjs on | off | new` do the same from a terminal. It's plain http, so use it over Tailscale or your own Wi-Fi and don't forward it to the internet. Build the app with `android\gradlew.bat assembleRelease` (needs JDK 17 and the Android SDK); the APK lands in `android\app\build\outputs\apk\release\`.
 
 ## Web search
 
@@ -173,6 +175,10 @@ docker run -d --name searxng --restart unless-stopped -p 127.0.0.1:8888:8080 -v 
 
 Local and private network addresses are always blocked.
 
+## Tests
+
+`npm test` checks her lines (topics, kinds of question, greetings, the thinking timer) and what the phone port lets through.
+
 ## Configuration
 
 The terminal app saves settings to `config.json` (created on first run). The desktop app saves its own to `desktop\data\settings.json`.
@@ -203,4 +209,4 @@ Chats, settings and your sources library stay on your machine. Web searches and 
 
 ## License
 
-[MIT](LICENSE). The bundled libraries in `desktop/public/vendor/` (KaTeX, highlight.js, marked, pdf.js, DOMPurify, Cormorant font) keep their own licenses.
+[MIT](LICENSE). The bundled libraries in `desktop/public/vendor/` (KaTeX, highlight.js, marked, pdf.js, DOMPurify, qrcode-generator, Cormorant font) and the Android app's QR scanner (zxing-android-embedded) keep their own licenses.

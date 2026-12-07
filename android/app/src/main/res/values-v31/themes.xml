@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Lilith" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#FF09070C</item>
+        <!-- Android's own launch screen, before the opening animation: the same black, so there's no flash -->
+        <item name="android:windowSplashScreenBackground">#FF09070C</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#FF09070C</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/blank</item>
+    </style>
+</resources>

@@ -708,9 +708,9 @@ body.phone #phoneBtn { display: flex; }
 .fin { overflow: hidden; min-height: 0; margin-left: 13px; padding-left: 6px; border-left: 1px solid var(--line); }
 .fempty { font-size: 12.5px; font-style: italic; color: var(--ghost); padding: 6px 10px; }
 .dragging { opacity: .3; }
-.ghost { position: fixed; z-index: 80; margin: 0; pointer-events: none; will-change: transform; background: var(--raise) !important; color: var(--bright) !important; border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--faint)); border-radius: var(--r-sm);
+.drag-ghost { position: fixed; z-index: 80; margin: 0; pointer-events: none; will-change: transform; background: var(--raise) !important; color: var(--bright) !important; border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--faint)); border-radius: var(--r-sm);
   box-shadow: 0 18px 40px -12px #000, 0 0 0 4px color-mix(in srgb, var(--accent) 12%, transparent); }
-.ghost .x, .ghost .fmore { display: none; }
+.drag-ghost .x, .drag-ghost .fmore { display: none; }
 body.dragging-chat, body.dragging-chat * { cursor: grabbing !important; user-select: none; }
 .drop-before::after, .drop-after::after { content: ""; position: absolute; left: 6px; right: 6px; height: 2px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 8px var(--accent); pointer-events: none; }
 .drop-before::after { top: -1px; }
@@ -757,3 +757,28 @@ body.dragging-chat, body.dragging-chat * { cursor: grabbing !important; user-sel
 @media (min-width: 861px) and (max-width: 1100px) {
   #app:has(#drawer:not([hidden])) #top :is(#pomo, #focusBtn, #helpBtn) { display: none; }
 }
+
+/* ---------- the phone app draws edge to edge: it sets --sat / --sab to the status bar and gesture bar heights */
+body.phone #top { height: calc(58px + var(--sat, 0px)); padding-top: calc(8px + var(--sat, 0px)); }
+body.phone #side, body.phone #drawer { padding-top: var(--sat, 0px); padding-bottom: var(--sab, 0px); }
+body.phone #composer { padding-bottom: calc(10px + var(--sab, 0px)); }
+body.phone .menu { top: calc(62px + var(--sat, 0px)); }
+body.phone .mv-bar { height: calc(58px + var(--sat, 0px)); padding-top: calc(10px + var(--sat, 0px)); }
+body.phone #mapView { padding-bottom: var(--sab, 0px); }
+body.phone .sv-box { padding-top: var(--sat, 0px); padding-bottom: var(--sab, 0px); }
+body.phone #lightbox { padding: calc(30px + var(--sat, 0px)) 12px calc(30px + var(--sab, 0px)); }
+body.phone dialog { max-height: calc(100dvh - var(--sat, 0px) - var(--sab, 0px) - 24px); }
+body.phone .toast { bottom: calc(128px + var(--sab, 0px)); }
+
+/* ---------- settings: pair your phone */
+.pair { display: flex; gap: 18px; align-items: center; margin: 4px 0 10px; }
+#pairQr { flex: none; width: 168px; height: 168px; padding: 0; border-radius: 12px; overflow: hidden; background: #fff; box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent); }
+#pairQr svg { display: block; width: 100%; height: 100%; }
+.pairInfo { min-width: 0; font-size: 13.5px; color: var(--dim); }
+.pairInfo p { margin: 0 0 8px; color: var(--bone); }
+.pairInfo code, #phoneSet code { font: 12.5px var(--mono); color: var(--bright); background: var(--bg); padding: 1px 6px; border-radius: 5px; word-break: break-all; }
+.pairInfo small { color: var(--mute); }
+.pairInfo > div { margin: 3px 0; }
+.pairTok { margin-top: 8px !important; }
+#pairNew { margin: 10px 0 0; }
+#phoneSet .hint { display: block; margin: 6px 0 10px; line-height: 1.5; }

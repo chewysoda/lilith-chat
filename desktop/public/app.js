@@ -500,7 +500,7 @@ function startDrag() {
   const { it } = drag, r = it.getBoundingClientRect()
   Object.assign(drag, { on: true, left: r.left, top: r.top, dx: drag.x - r.left, dy: drag.y - r.top, kind: it.classList.contains('fhead') ? 'folder' : 'chat' })
   drag.ghost = it.cloneNode(true)
-  drag.ghost.classList.add('ghost')
+  drag.ghost.classList.add('drag-ghost')
   Object.assign(drag.ghost.style, { width: r.width + 'px', left: r.left + 'px', top: r.top + 'px' })
   document.body.append(drag.ghost)
   it.classList.add('dragging'); document.body.classList.add('dragging-chat')
@@ -676,7 +676,28 @@ function drawStatus() {
     ${m && m.kind !== 'claude' ? `<div><b>context</b> ${kfmt(S.settings.ctx || 0)} tokens</div>` : ''}
     ${streakLine()}`
 }
+// ---- the phone section of settings: a switch, and a QR code the phone app scans
+async function drawPair(change) {
+  if (REMOTE) return
+  let r
+  try { r = change ? await postJ('/api/remote', change) : await getJ('/api/remote') } catch (e) { return toast(e.message, true) }
+  $('#sRemote').checked = r.enabled
+  $('#sRemoteHint').textContent = r.enabled ? (r.running ? `on, port ${r.port}` : `couldn't open port ${r.port}`) : ''
+  $('#pairBox').hidden = !r.enabled
+  if (!r.enabled) return
+  const q = qrcode(0, 'M'); q.addData(r.link); q.make()
+  $('#pairQr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 3, scalable: true })
+  $('#pairAddrs').innerHTML = r.addresses.length ? r.addresses.map(a => `<div><code>${esc(a.ip)}:${r.port}</code> <small>${a.tailscale ? 'Tailscale: works anywhere' : 'this Wi-Fi only'}</small></div>`).join('')
+    : '<div class="hint">no network found. connect this PC to Wi-Fi first</div>'
+  $('#pairTok').textContent = r.token
+  $('#pairFw').onclick = () => { navigator.clipboard.writeText(`New-NetFirewallRule -DisplayName "lilith remote" -Direction Inbound -Protocol TCP -LocalPort ${r.port} -Action Allow -RemoteAddress 100.64.0.0/10,LocalSubnet`); toast('copied. paste it into PowerShell (run as admin)') }
+}
+$('#sRemote').onchange = e => drawPair({ enabled: e.target.checked })
+$('#pairNew').onclick = () => { if (confirm('make a new token? phones paired with the old one will need to scan again.')) drawPair({ newToken: true }) }
+if (REMOTE) $('#phoneSet').remove()
+
 $('#settingsBtn').onclick = () => {
+  drawPair()
   const s = S.settings
   $('#sSass').checked = !!s.sass; $('#sWeb').value = s.web || 'auto'
   $('#sThink').value = s.think === true ? 'on' : s.think === false ? 'off' : 'auto'
@@ -1479,6 +1500,22 @@ if (REMOTE) {
   $('#input').placeholder = 'ask anything, or attach a photo'
   $('#empty p').textContent = "snap a homework problem, a slide, a diagram, whatever's kicking your ass. i'll explain it and point at the exact bits."
 }
+// shared into lilith from another app on the phone: screenshots, photos, PDFs, links. They start a fresh chat
+window.lilithTakeShared = async () => {
+  const raw = PHONE?.takeShared?.()
+  if (!raw) return
+  const { files = [], text = '' } = JSON.parse(raw)
+  if (gen) stop()
+  newChat(); setSide(false); closeDrawer()
+  for (const f of files) {
+    const bin = Uint8Array.from(atob(f.b64), c => c.charCodeAt(0))
+    await addFile(new File([bin], f.name, { type: f.type }))
+  }
+  input.value = text.trim(); autosize() // a fresh chat: nothing left over from before
+  say(files.length ? pick(['ooh, you brought me something. what do you want to know? ◇', 'got it. ask away ◇', `${files.length > 1 ? `${files.length} things` : 'a delivery'}. what am i looking at? ◇`])
+    : /^https?:\/\//.test(text.trim()) ? 'a link? ask about it, or just hit send ⌕' : 'what about it? ✎')
+}
+
 // the Android back button: close the topmost thing; false when there's nothing left to close
 window.lilithBack = () => {
   const dlg = document.querySelector('dialog[open]')
@@ -2573,6 +2610,7 @@ async function boot() {
   if ($('#searchView').hidden && $('#mapView').hidden && !document.querySelector('dialog[open]')) input.focus()
   // the window keeps this open: the server quits shortly after the last window closes
   if (!REMOTE) new EventSource('/api/alive')
+  window.lilithTakeShared() // something shared from another app before lilith had loaded
   // ollama may still be waking up: refresh the model list a few times
   for (let k = 0; k < 6 && !S.ollama; k++) { await sleep(5000); try { const st = await getJ('/api/state'); S.models = st.models; S.ollama = st.ollama; S.engine = st.engine; drawModel(); drawStatus() } catch {} }
 }
