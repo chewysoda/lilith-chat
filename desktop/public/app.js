@@ -197,6 +197,8 @@ function renderMd(text, labels = labelMap()) {
       .replace(/\$\$([\s\S]+?)\$\$/g, (_, t) => slot(math(t, true)))
       .replace(/\\\[([\s\S]+?)\\\]/g, (_, t) => slot(math(t, true)))
       .replace(/\\\((.+?)\\\)/g, (_, t) => slot(math(t, false)))
+      // "$ \text{a} + b $": spaced dollars are usually money, but not with a LaTeX command inside
+      .replace(/(?<![\\$\w])\$\s+([^$\n]*\\[a-zA-Z]+[^$\n]*?)\s+\$(?![\w$])/g, (_, t) => slot(math(t, false)))
       .replace(/(?<![\\$\w])\$(?![\s$])([^$\n]+?)(?<![\s\\])\$(?![\w$])/g, (all, t) => /^\d+([.,]\d+)?$/.test(t.trim()) ? all : slot(math(t, false)))
   }
   let html = DOMPurify.sanitize(marked.parse(parts.join('')), { ADD_ATTR: ['target'] })
@@ -660,7 +662,7 @@ function drawTop() {
   const st = S.settings.study || {}
   drawCode()
   $('#studyChip').hidden = !st.topic
-  $('#studyChip').innerHTML = `${icon('cap')}${esc(st.topic)} <span class="sub">${esc(st.style || 'tutor')}</span>`
+  $('#studyChip').innerHTML = `${icon('cap')}<span class="lbl">${esc(st.topic)}</span> <span class="sub">${esc(st.style || 'tutor')}</span>`
   drawStatus()
 }
 $('#webBtn').onclick = () => { const order = ['auto', 'always', 'off']; saveSettings({ web: order[(order.indexOf(S.settings.web) + 1) % 3] }) }
@@ -1377,7 +1379,7 @@ function drawQuiz() {
   }
   const q = qz.qs[qz.i], p = qz.picks[qz.i], answered = p !== undefined
   el.innerHTML = `<div class="q"><div class="qn"><span>${esc(qz.title)}</span><span>${qz.i + 1}/${qz.qs.length}</span></div><div class="qt md">${renderMd(q.q, {})}</div>
-    <div class="q-opts">${q.options.map((o, k) => `<button data-o="${k}"${answered ? ' disabled' : ''} class="${answered && k === +q.answer ? 'right' : answered && k === p ? 'wrong' : ''}">${'ABCD'[k] || k + 1}. ${renderMd(String(o), {}).replace(/^<p>|<\/p>\s*$/g, '')}</button>`).join('')}</div>
+    <div class="q-opts">${q.options.map((o, k) => `<button data-o="${k}"${answered ? ' disabled' : ''} class="${answered && k === +q.answer ? 'right' : answered && k === p ? 'wrong' : ''}">${'ABCD'[k] || k + 1}. ${renderMd(String(o).replace(/^\s*\(?[A-Da-d][.):]\s+/, ''), {}).replace(/^<p>|<\/p>\s*$/g, '')}</button>`).join('')}</div>
     ${answered ? `<div class="why md">${p === +q.answer ? '<b style="color:var(--teal)">right.</b> ' : '<b style="color:var(--blood)">nope.</b> '}${renderMd(q.why || '', {}).replace(/^<p>|<\/p>\s*$/g, '')}</div><div class="qnav"><button id="qzNext" class="primary">${qz.i + 1 < qz.qs.length ? 'next' : 'see score'}</button></div>` : ''}</div>`
   for (const b of $$('[data-o]', el)) b.onclick = () => { qz.picks[qz.i] = +b.dataset.o; drawQuiz() }
   if (answered) $('#qzNext').onclick = () => { qz.i++; drawQuiz() }

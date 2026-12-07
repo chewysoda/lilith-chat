@@ -81,9 +81,15 @@ The same lilith in her own window, built for studying.
 
 ![The desktop app's start screen](docs/desktop-home.png)
 
-| Folders and an answer with maths | Study tools open beside the chat |
+| Socratic tutor mode: she answers with questions | A quiz made from that conversation |
 |---|---|
-| ![Chats filed into folders, and an answer with LaTeX maths](docs/desktop-folders.png) | ![Flashcard decks in the study tools](docs/desktop-study.png) |
+| ![A three-turn socratic tutoring session on SN1 reactions](docs/desktop-tutor.png) | ![A quiz generated from the tutoring chat, with the explanation for a wrong answer](docs/desktop-quiz.png) |
+
+| Flashcards from the same chat, mid-review | A 144-node mind map, one branch open |
+|---|---|
+| ![Spaced-repetition review of a generated deck](docs/desktop-flashcards.png) | ![A mind map of cellular respiration with a node's details, maths and AI actions](docs/desktop-mindmap.png) |
+
+![Chats filed into folders, and an answer with LaTeX maths](docs/desktop-folders.png)
 
 - **Chat** with any model, with images (paste, drop, or snip with **Ctrl+Shift+S**), PDFs, LaTeX math and highlighted code.
 - **Folders:** the folder button next to *search chats* makes one. Drag chats onto a folder to file them, or between chats to reorder; drag folders to reorder them. **⋯** renames or deletes a folder (its chats stay).
@@ -118,9 +124,9 @@ The **code** button in the top bar points lilith at a project folder. She then b
 
 ## Phone app (Android)
 
-| Connect | Home | Chats and folders | An answer | Study tools |
+| Connect | Chats and folders | Tutor mode | Quiz | Mind map |
 |---|---|---|---|---|
-| ![Pairing with the PC](docs/phone-connect.png) | ![The start screen](docs/phone-home.png) | ![Chats in folders](docs/phone-chats.png) | ![An answer with maths](docs/phone-answer.png) | ![Flashcard decks](docs/phone-study.png) |
+| ![Pairing with the PC](docs/phone-connect.png) | ![Chats in folders](docs/phone-chats.png) | ![A socratic tutoring session](docs/phone-tutor.png) | ![A quiz made from the chat](docs/phone-quiz.png) | ![The mind map on a phone](docs/phone-mindmap.png) |
 
 `android/` is an Android app that opens the desktop app on your phone, served by your PC: chats, study mode, flashcards, quizzes, notes, mind maps, the study pack PDF, your sources and search. Your models and Claude run on the PC; everything is saved there, so it all shows up in the desktop app too. The phone's camera and gallery stand in for snipping, its keyboard's voice typing for the mic, and read aloud and downloads (PDFs, notes, maps) use the phone. Code mode, snipping the PC's screen and the PC's microphone stay on the PC.
 

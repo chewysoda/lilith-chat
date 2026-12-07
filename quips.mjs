@@ -4,14 +4,22 @@
 
 const FILLER = /^(?:hey|hi|hello|ok(?:ay)?|so|yo|um+|please|pls|lilith|quick question|can you|could you|would you|will you|i need you to|i want you to|i need|i want|help me(?: with| understand| out with)?|explain(?: to me)?|tell me(?: about| what| how| why)?|what(?:'s| is| are| was| were| does| do)|how (?:do|does|can|to|did|would|should|is|are)(?: i| you| we)?|why (?:is|are|does|do|did)|who (?:is|was|were)|when (?:is|was|did)|where (?:is|are)|is there|are there|give me|show me|teach me(?: about)?|walk me through|write(?: me)?|make(?: me)?|create|build|solve|find|define|describe|summari[sz]e|translate|compare|fix|debug|i don'?t (?:get|understand)|quiz me on|let'?s talk about|talk about|think about|a|an|the|my|some|this|that|about|on|of)\b[\s,:'"]*/i
 const STOP = /^(?:it|this|that|me|you|them|thing|stuff|something|anything|everything|one|ones|again|more|please|now|here|there)$/i
-const TAIL = /^(?:to|for|with|in|at|by|from|into|and|or|but|a|an|the|of|on|is|are|me|please|throwing|getting|doing|using)$/i
+const ADV = /^(?:only|always|never|even|just|really|actually|still|so|very|ever)$/i
+const VERB = /^(?:happens?|work|works|mean|means|matters?|occurs?|exists?|comes?|goes|makes?|needs?|keeps?|gets?|feels?|looks?|seems?|causes?|leads?|affects?|differ|differs|change|changes|related)$/i
+const TAIL = /^(?:to|for|with|in|at|by|from|into|around|about|under|over|through|between|without|and|or|but|a|an|the|of|on|is|are|me|please|throwing|getting|doing|using)$/i
 
 /** a few words naming what the question is about, or '' */
 export function topicOf(text) {
+  const quoted = /["“]([^"”\n]{2,40})["”]/.exec(String(text || ''))?.[1] // 'explain "succinate dehydrogenase"': the quoted bit is the point
+  if (quoted) return quoted.trim().toLowerCase()
   let s = String(text || '').replace(/```[\s\S]*?```/g, ' ').replace(/\[\[[^\]]*\]\]/g, ' ').replace(/https?:\/\/\S+/g, ' ').replace(/\s+/g, ' ').trim()
   s = s.split(/[.?!\n;:]|,\s/)[0] || ''
   for (let i = 0; i < 8; i++) { const t = s.replace(FILLER, ''); if (t === s) break; s = t }
-  const words = s.replace(/["'`*_()[\]{}<>]/g, '').split(' ').filter(Boolean).slice(0, 4)
+  let words = s.replace(/["'`*_()[\]{}<>]/g, '').split(' ').filter(w => w && !ADV.test(w))
+  if (/^(?:what|which|who)$/i.test(words[0]) && VERB.test(words[1] || '')) words = words.slice(2) // "what causes inflation"
+  const verb = words.findIndex((w, i) => i > 0 && VERB.test(w)) // "sn1 happen with tertiary carbons": the subject is the topic
+  if (verb > 0) words = words.slice(0, verb)
+  words = words.slice(0, words.some(w => /^[=+*/^×÷-]$/.test(w)) ? 7 : 4) // an equation keeps its whole self
   while (words.length && (STOP.test(words[words.length - 1]) || TAIL.test(words[words.length - 1]))) words.pop()
   if (!words.length || words.every(w => STOP.test(w))) return ''
   let t = words.join(' ')
