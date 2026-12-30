@@ -21,7 +21,7 @@ async function errorText(res) {
 import { existsSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
-import { UA, decode, stripTags, htmlToText, bingTarget, AD_HOSTS, queryTerms, uncloak, privateHost, hostPath } from '../webcore.mjs'
+import { fetchPublic, UA, decode, stripTags, htmlToText, bingTarget, AD_HOSTS, queryTerms, uncloak, privateHost, hostPath } from '../webcore.mjs'
 const WEB_KEY = process.env.OLLAMA_API_KEY // Ollama's web search API
 const BRAVE_KEY = process.env.BRAVE_API_KEY // Brave Search API (free tier)
 // how much page text the model gets, scaled to its context window (about 4 characters a token).
@@ -408,9 +408,8 @@ async function fetchPage(url, signal, { noCache = false } = {}) {
     if (res.ok) { const j = await res.json(); page = { title: j.title || '', text: j.content || '', url: u.href } }
   }
   if (!page) {
-    const res = await fetch(u.href, { headers: { ...UA, accept: 'text/html,application/xhtml+xml,text/plain,application/json;q=0.9,*/*;q=0.5' }, signal, redirect: 'follow' })
+    const res = await fetchPublic(u.href, { headers: { ...UA, accept: 'text/html,application/xhtml+xml,text/plain,application/json;q=0.9,*/*;q=0.5' }, signal })
     if (!res.ok) throw new Error(`HTTP ${res.status} from ${u.hostname}`)
-    if (privateHost(new URL(res.url).hostname)) throw new Error('redirected to a private address; blocked')
     const type = res.headers.get('content-type') || ''
     if (!/text|json|xml|javascript/.test(type)) throw new Error(`can't read ${type || 'this file type'} (only web pages and text)`)
     const raw = (await res.text()).slice(0, 3_000_000)

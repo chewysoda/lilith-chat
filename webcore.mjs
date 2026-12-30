@@ -1,3 +1,5 @@
+import dns from 'node:dns/promises'
+
 const UA = {
   'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36',
   'accept-language': 'en-US,en;q=0.9',
@@ -67,7 +69,7 @@ const queryTerms = q => [...new Set((q.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p
 async function uncloak(r, signal) {
   if (!r.cloaked) return r
   try {
-    const res = await fetch(r.url, { headers: UA, signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) })
+    const res = await fetchPublic(r.url, { headers: UA, signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) })
     if (res.url && !/(^|\.)brave\.com$/.test(new URL(res.url).hostname)) return { ...r, url: res.url, cloaked: false }
     const html = (await res.text()).slice(0, 300_000)
     for (const m of html.matchAll(/https?:\/\/[^"'\s<>\\]+/g)) {
@@ -91,4 +93,20 @@ function privateHost(host) {
 }
 const hostPath = url => { try { const u = new URL(url); return (u.hostname.replace(/^www\./, '') + u.pathname).replace(/\/$/, '') } catch { return url } }
 
-export { stripTags, bingTarget, AD_HOSTS, queryTerms, uncloak, privateHost, hostPath, UA, decode, htmlToText }
+// Redirects are followed by hand: fetch would contact a private address before anything could check it.
+async function fetchPublic(url, opts = {}) {
+  let u = new URL(url)
+  for (let hop = 0; hop <= 10; hop++) {
+    if (!/^https?:$/.test(u.protocol)) throw new Error('only http and https links can be opened')
+    const found = privateHost(u.hostname) ? [] : await dns.lookup(u.hostname, { all: true }).catch(() => [])
+    if (privateHost(u.hostname) || found.some(a => privateHost(a.address))) throw new Error('local and private network addresses are blocked')
+    const res = await fetch(u.href, { ...opts, redirect: 'manual' })
+    const to = [301, 302, 303, 307, 308].includes(res.status) && res.headers.get('location')
+    if (!to) return res
+    await res.body?.cancel()
+    u = new URL(to, u)
+  }
+  throw new Error('too many redirects')
+}
+
+export { fetchPublic, stripTags, bingTarget, AD_HOSTS, queryTerms, uncloak, privateHost, hostPath, UA, decode, htmlToText }

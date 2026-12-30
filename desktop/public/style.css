@@ -758,6 +758,12 @@ body.dragging-chat, body.dragging-chat * { cursor: grabbing !important; user-sel
   #top { min-width: 0; overflow-x: auto; scrollbar-width: none; }
   #top > * { flex: none; }
   #top .grow { flex: 1 0 0; }
+  #top :is(#modelBtn, #studyChip) { flex: 0 1 auto; min-width: 64px; overflow: hidden; }
+  #top :is(#modelName, #studyChip span) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  #top { container: topbar / inline-size; }
+  @container topbar (max-width: 1240px) { #top :is(#translateBtn, #searchBtn, #doneBtn) .lbl, #top kbd { display: none; } }
+  @container topbar (max-width: 960px) { #top :is(.lbl, #srcCount, #codeLabel) { display: none; } }
+  @container topbar (max-width: 760px) { #top :is(#pomo, #focusBtn, #helpBtn, .caps) { display: none; } }
 }
 @media (min-width: 861px) and (max-width: 1100px) {
   #app:has(#drawer:not([hidden])) #top :is(#pomo, #focusBtn, #helpBtn) { display: none; }

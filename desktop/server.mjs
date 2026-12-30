@@ -13,6 +13,7 @@ import { spawn } from 'node:child_process'
 import os from 'node:os'
 import { randomBytes } from 'node:crypto'
 import { TOOL_NAMES, webTools, runWebTool, webPrompt, sitesNote, detectEngine, engineName, configure as configureWeb, privateHost, UA, webSearch, imageSearch, fetchPage, WEB_DEFAULTS, LIBRARY_CHARS } from './web.mjs'
+import { fetchPublic } from '../webcore.mjs'
 import { createLibrary } from './library.mjs'
 import { remoteConfig, applyRemote, setRemote, remoteRunning, addresses, pairLink, REMOTE_PORT } from './remote.mjs'
 import { jargon, stopJargon } from './jargon.mjs'
@@ -1219,7 +1220,7 @@ const server = http.createServer(async (req, res) => {
       if (!/^https?:$/.test(u.protocol) || privateHost(u.hostname)) return send(res, 400, { error: 'bad url' })
       let hit = imgCache.get(u.href)
       if (!hit) {
-        const r = await fetch(u.href, { headers: { ...UA, accept: 'image/*' }, signal: AbortSignal.timeout(15000) })
+        const r = await fetchPublic(u.href, { headers: { ...UA, accept: 'image/*' }, signal: AbortSignal.timeout(15000) })
         const type = r.headers.get('content-type') || ''
         if (!r.ok || !/^image\//.test(type)) return send(res, 502, { error: 'not an image' })
         const buf = Buffer.from(await r.arrayBuffer())

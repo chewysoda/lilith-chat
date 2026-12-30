@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { StringDecoder } from 'node:string_decoder'
 import { herFrame, tickHer, glitch as herGlitch, scaleFrame, HW, HH } from './her.mjs'
 import { quip, greet, slowMarks, elapsed } from './quips.mjs'
-import { UA, htmlToText, stripTags, bingTarget, AD_HOSTS, queryTerms, uncloak, privateHost, hostPath } from './webcore.mjs'
+import { fetchPublic, UA, htmlToText, stripTags, bingTarget, AD_HOSTS, queryTerms, uncloak, privateHost, hostPath } from './webcore.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const { PALETTE, TONE, TONE_DIM, SPRITES } = JSON.parse(readFileSync(join(HERE, 'sprites.json'), 'utf8'))
@@ -1117,9 +1117,8 @@ async function fetchPage(url, signal) {
     if (res.ok) { const j = await res.json(); page = { title: j.title || '', text: j.content || '', url: u.href } }
   }
   if (!page) {
-    const res = await fetch(u.href, { headers: { ...UA, accept: 'text/html,application/xhtml+xml,text/plain,application/json;q=0.9,*/*;q=0.5' }, signal, redirect: 'follow' })
+    const res = await fetchPublic(u.href, { headers: { ...UA, accept: 'text/html,application/xhtml+xml,text/plain,application/json;q=0.9,*/*;q=0.5' }, signal })
     if (!res.ok) throw new Error(`HTTP ${res.status} from ${u.hostname}`)
-    if (privateHost(new URL(res.url).hostname)) throw new Error('redirected to a private address; blocked')
     const type = res.headers.get('content-type') || ''
     if (!/text|json|xml|javascript/.test(type)) throw new Error(`can't read ${type || 'this file type'} (only web pages and text)`)
     const raw = (await res.text()).slice(0, 3_000_000)

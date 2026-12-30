@@ -100,3 +100,20 @@ test('the terminal app and the desktop app share one address check', async () =>
   assert.match(terminal, /import \{[^}]*\bprivateHost\b[^}]*\} from '\.\/webcore\.mjs'/)
   assert.doesNotMatch(terminal, /function privateHost\b/)
 })
+
+test('fetchPublic never contacts a private address, whether by redirect or by DNS', async t => {
+  const { fetchPublic } = await import('../webcore.mjs')
+  const { default: dns } = await import('node:dns/promises')
+  const asked = []
+  const pages = { 'http://a.test/': 'http://127.0.0.1:11434/api/tags', 'http://b.test/': '/next', 'http://loop.test/': '/' }
+  t.mock.method(dns, 'lookup', async h => [{ address: h === 'sneaky.test' ? '192.168.1.1' : '93.184.216.34' }])
+  t.mock.method(globalThis, 'fetch', async url => {
+    asked.push(url)
+    return pages[url] ? new Response(null, { status: 302, headers: { location: pages[url] } }) : new Response('ok')
+  })
+  await assert.rejects(fetchPublic('http://a.test/'), /private/)
+  await assert.rejects(fetchPublic('http://sneaky.test/'), /private/)
+  assert.deepEqual(asked, ['http://a.test/'])
+  assert.equal(await (await fetchPublic('http://b.test/')).text(), 'ok')
+  await assert.rejects(fetchPublic('http://loop.test/'), /too many redirects/)
+})
