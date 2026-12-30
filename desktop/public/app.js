@@ -687,18 +687,18 @@ async function drawPair(change) {
   $('#pairBox').hidden = !r.enabled
   if (!r.enabled) return
   const q = qrcode(0, 'M'); q.addData(r.link); q.make()
-  $('#pairQr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 3, scalable: true })
+  $('#pairQr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 16, scalable: true })
   $('#pairAddrs').innerHTML = r.addresses.length ? r.addresses.map(a => `<div><code>${esc(a.ip)}:${r.port}</code> <small>${a.tailscale ? 'Tailscale: works anywhere' : 'this Wi-Fi only'}</small></div>`).join('')
     : '<div class="hint">no network found. connect this PC to Wi-Fi first</div>'
   $('#pairTok').textContent = r.token
   $('#pairFw').onclick = () => { navigator.clipboard.writeText(`New-NetFirewallRule -DisplayName "lilith remote" -Direction Inbound -Protocol TCP -LocalPort ${r.port} -Action Allow -RemoteAddress 100.64.0.0/10,LocalSubnet`); toast('copied. paste it into PowerShell (run as admin)') }
 }
-$('#sRemote').onchange = e => drawPair({ enabled: e.target.checked })
+$('#sRemote').onchange = async e => { await drawPair({ enabled: e.target.checked }); $('#phoneSet').scrollIntoView({ block: 'center' }) }
 $('#pairNew').onclick = async () => { if (await confirmIt('make a new token?', { help: 'phones paired with the old one stop working until they scan the new code.', yes: 'new token' })) drawPair({ newToken: true }) }
-if (REMOTE) $('#phoneSet').remove()
+if (REMOTE) { $('#phoneSet').remove(); $('#pairBtn').remove() }
 
-$('#settingsBtn').onclick = () => {
-  drawPair()
+function openSettings() {
+  const pairDrawn = drawPair()
   const s = S.settings
   $('#sSass').checked = !!s.sass; $('#sWeb').value = s.web || 'auto'
   $('#sThink').value = s.think === true ? 'on' : s.think === false ? 'off' : 'auto'
@@ -711,7 +711,14 @@ $('#settingsBtn').onclick = () => {
   $('#sEmbedHint').textContent = ''
   getJ('/api/sources').then(r => { $('#sEmbedHint').textContent = r.embedModel ? `using ${r.embedModel}` : 'needs an embedding model: ollama pull nomic-embed-text' }).catch(() => {})
   $('#settings').showModal()
+  return pairDrawn
 }
+$('#settingsBtn').onclick = openSettings
+$('#pairBtn')?.addEventListener('click', async () => {
+  await openSettings()
+  $('#phoneSet').scrollIntoView({ block: 'center' })
+  if (!$('#sRemote').checked) $('#sRemote').focus()
+})
 $('#sSources').onclick = () => openSources()
 $('#settings').addEventListener('close', () => {
   if ($('#settings').returnValue !== 'ok') return
