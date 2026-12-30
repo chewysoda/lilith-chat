@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="/vendor/katex.min.css">
 <link rel="preload" href="/vendor/fonts/cormorant-600-italic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/translate.css">
 <script src="/vendor/marked.min.js"></script>
 <script src="/vendor/purify.min.js"></script>
 <script src="/vendor/katex.min.js"></script>
@@ -77,6 +78,7 @@
       <button id="webBtn" class="pill" title="internet access: click to change"></button>
       <button id="srcBtn" class="pill" title="your sources: paste links to sites and pages lilith should use"><svg class="i" aria-hidden="true"><use href="#i-link"/></svg><span id="srcCount">sources</span></button>
       <button id="codeBtn" class="pill" title="code mode: lilith builds software and websites in a project folder"><svg class="i" aria-hidden="true"><use href="#i-code"/></svg><span id="codeLabel">code</span></button>
+      <button id="translateBtn" class="pill" title="plain words to jargon and a full prompt (Ctrl J)"><svg class="i" aria-hidden="true"><use href="#i-book"/></svg><span>translate</span></button>
       <button id="studyChip" class="pill study" hidden></button>
       <div class="grow"></div>
       <button id="searchBtn" class="pill" title="search the web, images and your own chats, notes, cards and maps (Ctrl K)"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><span class="lbl">search</span> <kbd>Ctrl K</kbd></button>
@@ -134,6 +136,7 @@
       <button data-tab="quiz">quiz</button>
       <button data-tab="notes">notes</button>
       <button data-tab="map">map</button>
+      <button data-tab="translate">translate</button>
       <button id="drawerClose" class="icon" aria-label="close study tools"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
 
@@ -203,6 +206,27 @@
       <div id="mapBusy"></div>
       <div id="mapsList"></div>
     </section>
+    <section data-pane="translate" hidden>
+      <div id="trViews" class="seg">
+        <button type="button" data-view="translate" class="on">to jargon</button>
+        <button type="button" data-view="reverse">to plain</button>
+        <button type="button" data-view="history">history</button>
+        <button type="button" data-view="glossary">glossary</button>
+        <button type="button" data-view="setup">setup</button>
+        <button type="button" data-view="accuracy">accuracy</button>
+      </div>
+      <form id="trAsk">
+        <textarea id="trText" rows="4" maxlength="4000" spellcheck="true" aria-label="your text"></textarea>
+        <div class="gen">
+          <div id="trFields">
+            <select id="trField" aria-label="field"><option value="auto">auto</option><option value="game_design">game design</option><option value="code">code</option><option value="ui_ux">UI/UX</option><option value="engineering">engineering</option></select>
+            <select id="trField2" aria-label="second field" hidden><option value="">+ field</option><option value="game_design">+ game design</option><option value="code">+ code</option><option value="ui_ux">+ UI/UX</option><option value="engineering">+ engineering</option></select>
+          </div>
+          <button id="trGo" class="primary">translate</button>
+        </div>
+      </form>
+      <div id="trOut" aria-live="polite"></div>
+    </section>
   </aside>
 </div>
 <div id="scrim"></div>
@@ -216,7 +240,7 @@
     <div class="grow"></div>
     <label class="mv-find"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="mvFind" placeholder="find in map (Ctrl F)" spellcheck="false" aria-label="find in map"><span id="mvFindN"></span></label>
     <label class="mv-ask"><svg class="i" aria-hidden="true"><use href="#i-quiz"/></svg><input id="mvAsk" placeholder="ask about this map…" spellcheck="true" aria-label="ask about this map"></label>
-    <button id="mvLinks" class="on" title="show cross-links between branches">links</button>
+    <button id="mvLinks" title="show cross-links between branches">links</button>
     <button id="mvExpand" title="unfold every branch">unfold all</button>
     <button id="mvFold" title="fold to the main branches">fold</button>
     <button id="mvFit" title="fit to the window">fit</button>
@@ -229,7 +253,7 @@
   </div>
   <svg id="mvSvgEl" tabindex="0" aria-label="mind map"></svg>
   <div id="mvNote" hidden></div>
-  <div class="mv-keys">click a node · ← → ↑ ↓ move · space fold · <b>E</b> expand with AI · <b>Enter</b> explain · drag, scroll to zoom</div>
+  <div class="mv-keys">click a node · ← → ↑ ↓ move · space fold · <b>E</b> expand with AI · <b>Enter</b> explain · drag or scroll to move · ctrl+scroll, pinch or <b>+</b> <b>−</b> to zoom</div>
 </div>
 
 <!-- direct search: the web, pictures, and your own stuff -->
@@ -259,6 +283,14 @@
     <p id="askHelp" class="help"></p>
     <input id="askInput" spellcheck="true" autocomplete="off">
     <div class="actions"><button value="cancel">cancel</button><button id="askOk" value="ok" class="primary">ok</button></div>
+  </form>
+</dialog>
+
+<dialog id="yesDlg">
+  <form method="dialog">
+    <h2 id="yesTitle"></h2>
+    <p id="yesHelp" class="help"></p>
+    <div class="actions"><button value="no">cancel</button><button id="yesOk" value="yes" class="primary"></button></div>
   </form>
 </dialog>
 

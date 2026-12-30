@@ -105,7 +105,7 @@ function htmlToText(html) {
     .replace(/<t[dh][^>]*>/gi, ' | ')
     .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section|\/article|\/pre|\/blockquote|\/table)[^>]*>/gi, '\n')
     .replace(/<[^>]+>/g, '')
-  const lines = decode(body).replace(/[ \t\f\v ]+/g, ' ').split('\n').map(l => l.trim())
+  const lines = decode(body).replace(/[ \t\f\v\u00a0]+/g, ' ').split('\n').map(l => l.trim())
     // leftover furniture lines: "Advertisement", "Share", "Accept cookies"…
     .filter(l => l && !/^(##)?[\s•|·–-]*$/.test(l) &&!/^(advertisement|sponsored|ad|share|tweet|print|email|menu|close|skip to (main )?content|read more|loading…?|subscribe|sign in|log in|accept( all)?( cookies)?)$/i.test(l))
   const text = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim()
@@ -121,11 +121,13 @@ function stem(w) {
   for (const suf of ['ingly', 'edly', 'ing', 'ed', 'ly', 'es', 's']) {
     if (w.endsWith(suf) && w.length - suf.length >= 3 && !(suf === 's' && /(ss|us|is)$/.test(w))) {
       const r = w.slice(0, -suf.length)
-      return /(.)\1$/.test(r) && !/(ll|ss|ff|zz)$/.test(r) ? r.slice(0, -1) : r // running -> runn -> run
+      return dropE(/(.)\1$/.test(r) && !/(ll|ss|ff|zz)$/.test(r) ? r.slice(0, -1) : r) // running -> runn -> run
     }
   }
-  return w
+  return dropE(w)
 }
+// "prices" loses "es" (pric) while "price" keeps its e, so both drop a final e: price, prices, priced -> pric
+const dropE = w => w.length > 4 && w.endsWith('e') ? w.slice(0, -1) : w
 const words = s => (String(s).toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}.'+#-]*/gu) || []).map(w => w.replace(/[.'-]+$/, ''))
 const terms = s => words(s).filter(w => w.length > 1 && !STOP.has(w)).map(stem)
 function chunk(text, size = 600) {
@@ -258,7 +260,10 @@ async function detectEngine() {
   try {
     const r = await fetch(`${base}/search?q=test&format=json`, { signal: AbortSignal.timeout(8000) }) // slow when its own engines time out
     if (r.ok && /json/.test(r.headers.get('content-type') || '')) { engine = 'searxng'; cfg.searxng = base; return }
-  } catch {}
+  } catch (e) {
+    // a slow answer means it's up but one of its engines is stalling; only a refused connection means it's gone
+    if (engine === 'searxng' && e?.name === 'TimeoutError') return
+  }
   engine = BRAVE_KEY ? 'brave' : WEB_KEY ? 'ollama' : 'bing'
   startDocker(base)
 }
@@ -338,7 +343,7 @@ const RANK_STOP = new Set(('a an the and or of in on at to for from by with is a
   'me my i you your vs versus about please tell find show give get best top good some any there their than then just also last next ' +
   'won win this year week month').split(' '))
 const queryTerms = q => [...new Set((q.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}.+#-]*/gu) || [])
-  .map(w => w.replace(/[.\-]+$/, '')).filter(w => w.length > 1 && !RANK_STOP.has(w)))]
+  .map(w => w.replace(/[.-]+$/, '')).filter(w => w.length > 1 && !RANK_STOP.has(w)))]
 // order results by how well they match the question. Search engines (Bing especially) pad long questions with
 // news front pages that match one word like "latest", so: words in the title, snippet and address count, results
 // several engines agree on count extra, the engine's own order counts a little, and bare homepages lose points.
@@ -467,6 +472,10 @@ async function webSearch(query, signal) {
 // ---- reading pages
 function privateHost(host) {
   host = host.replace(/^\[|\]$/g, '').toLowerCase()
+  if (host === '::') return true
+  // IPv4 written as IPv6 ([::ffff:127.0.0.1], which URL normalises to ::ffff:7f00:1): check the IPv4 inside
+  const mapped = /^::ffff:(?:([\d.]+)|([0-9a-f]{1,4}):([0-9a-f]{1,4}))$/.exec(host)
+  if (mapped) host = mapped[1] || [parseInt(mapped[2], 16) >> 8, parseInt(mapped[2], 16) & 255, parseInt(mapped[3], 16) >> 8, parseInt(mapped[3], 16) & 255].join('.')
   return host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host === '0.0.0.0' || host === '::1' ||
     /^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) || /^169\.254\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) || /^f[cd]/.test(host) && host.includes(':')
 }
@@ -636,4 +645,6 @@ export async function runWebTool(tc, step, signal, question = '') {
 }
 
 export { webPrompt, sitesNote, detectEngine, hostPath, fetchPage, privateHost, UA, webSearch, imageSearch, chunk, terms, retrieve, rankPassages, onSites }
+// pure helpers, exported for the tests (test/web.test.mjs)
+export { htmlToText, rerank, coverage, queryTerms, pageLinks, stem }
 export const engineName = () => ENGINE_NAME[engine] || engine

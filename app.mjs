@@ -976,7 +976,7 @@ function htmlToText(html) {
     .replace(/<t[dh][^>]*>/gi, ' | ')
     .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section|\/article|\/pre|\/blockquote|\/table)[^>]*>/gi, '\n')
     .replace(/<[^>]+>/g, '')
-  const lines = decode(body).replace(/[ \t\f\v ]+/g, ' ').split('\n').map(l => l.trim())
+  const lines = decode(body).replace(/[ \t\f\v\u00a0]+/g, ' ').split('\n').map(l => l.trim())
     // leftover furniture lines: "Advertisement", "Share", "Accept cookies"…
     .filter(l => l && !/^(advertisement|sponsored|ad|share|tweet|print|email|menu|close|skip to (main )?content|read more|loading…?|subscribe|sign in|log in|accept( all)?( cookies)?)$/i.test(l))
   const text = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim()
@@ -1126,7 +1126,7 @@ const RANK_STOP = new Set(('a an the and or of in on at to for from by with is a
   'me my i you your vs versus about please tell find show give get best top good some any there their than then just also last next ' +
   'won win this year week month').split(' '))
 const queryTerms = q => [...new Set((q.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}.+#-]*/gu) || [])
-  .map(w => w.replace(/[.\-]+$/, '')).filter(w => w.length > 1 && !RANK_STOP.has(w)))]
+  .map(w => w.replace(/[.-]+$/, '')).filter(w => w.length > 1 && !RANK_STOP.has(w)))]
 // order results by how well they match the question. Search engines (Bing especially) pad long questions with
 // news front pages that match one word like "latest", so: words in the title, snippet and address count, results
 // several engines agree on count extra, the engine's own order counts a little, and bare homepages lose points.

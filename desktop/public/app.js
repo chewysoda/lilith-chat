@@ -1,6 +1,7 @@
 // lilith desktop: the window. Chats, her, snips, and the study tools.
 import { herFrame, tickHer, HW, HH } from '/her.js'
 import { quip, greet, slowMarks, elapsed } from '/quips.js'
+import { setupTranslate } from '/translate.js'
 
 const $ = s => document.querySelector(s)
 const $$ = (s, el = document) => [...el.querySelectorAll(s)]
@@ -477,7 +478,7 @@ function folderMenu(fid, at) {
     m.hidden = true
     if (a === 'rename') { const n = await askText('rename folder', { value: f.name }); if (n) { f.name = n.slice(0, 60); drawChats(); saveOrg() } }
     if (a === 'delete') {
-      if (!confirm(`delete the folder "${f.name}"? its chats go back to the list.`)) return
+      if (!await confirmIt(`delete "${f.name}"?`, { help: 'the folder goes; its chats move back to the list.', yes: 'delete folder' })) return
       flipChats(() => { if (org.order.length) org.order.unshift(...f.chats); org.folders.splice(org.folders.indexOf(f), 1) })
       saveOrg()
     }
@@ -583,7 +584,7 @@ $('#chatList').addEventListener('click', async e => {
   const del = e.target.closest('[data-del]')
   if (del) {
     e.stopPropagation()
-    if (!confirm('delete this chat?')) return
+    if (!await confirmIt('delete this chat?', { help: `"${S.chats.find(c => c.id === del.dataset.del)?.title || 'this chat'}" goes for good, on every device.` })) return
     await getJ(`/api/chats/${del.dataset.del}`, { method: 'DELETE' })
     if (chat?.id === del.dataset.del) newChat()
     takeOut(del.dataset.del); saveOrg()
@@ -693,7 +694,7 @@ async function drawPair(change) {
   $('#pairFw').onclick = () => { navigator.clipboard.writeText(`New-NetFirewallRule -DisplayName "lilith remote" -Direction Inbound -Protocol TCP -LocalPort ${r.port} -Action Allow -RemoteAddress 100.64.0.0/10,LocalSubnet`); toast('copied. paste it into PowerShell (run as admin)') }
 }
 $('#sRemote').onchange = e => drawPair({ enabled: e.target.checked })
-$('#pairNew').onclick = () => { if (confirm('make a new token? phones paired with the old one will need to scan again.')) drawPair({ newToken: true }) }
+$('#pairNew').onclick = async () => { if (await confirmIt('make a new token?', { help: 'phones paired with the old one stop working until they scan the new code.', yes: 'new token' })) drawPair({ newToken: true }) }
 if (REMOTE) $('#phoneSet').remove()
 
 $('#settingsBtn').onclick = () => {
@@ -791,7 +792,7 @@ $('#codePane').addEventListener('click', async e => {
   const root = codeInfo?.root
   if (!root) return
   if (e.target.id === 'codeForget') {
-    if (!confirm(`forget every task lilith remembers for ${folderName(root)}? the files and notes stay.`)) return
+    if (!await confirmIt(`forget ${folderName(root)}'s history?`, { help: 'every task lilith remembers for this project. the files and notes stay.', yes: 'forget it' })) return
     codeInfo = await getJ('/api/code/project?root=' + encodeURIComponent(root), { method: 'DELETE' }); drawCodePane()
   }
   if (e.target.id === 'codeSaveNotes') {
@@ -898,7 +899,7 @@ $('#srcList').addEventListener('change', async e => {
   try { sources = (await getJ(`/api/sources/${id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on: e.target.checked }) })).entries; drawSources() } catch (err) { toast(err.message, true) }
 })
 $('#srcClear').onclick = async () => {
-  if (!sources.length || !confirm(`remove all ${sources.length} sources and everything saved from them?`)) return
+  if (!sources.length || !await confirmIt(`remove all ${sources.length} sources?`, { help: 'and everything saved from them.', yes: 'remove all' })) return
   try { sources = (await getJ('/api/sources', { method: 'DELETE' })).entries; drawSources() } catch (e) { toast(e.message, true) }
 }
 async function trySources() {
@@ -1203,6 +1204,7 @@ function openDrawer(tab) {
   if (on === 'cards') drawDecks()
   if (on === 'notes') drawNotes()
   if (on === 'map') drawMaps()
+  if (on === 'translate') openTranslate()
 }
 // on a phone the study tools are a sheet over everything: let it slide away instead of vanishing
 function closeDrawer() {
@@ -1214,6 +1216,8 @@ function closeDrawer() {
   setTimeout(() => { d.hidden = true; d.classList.remove('closing') }, 190)
 }
 $('#drawerBtn').onclick = () => { if ($('#drawer').hidden) openDrawer(); else closeDrawer() }
+const openTranslateTab = () => { openDrawer('translate'); $('#trText').focus() }
+$('#translateBtn').onclick = openTranslateTab
 $('.tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) openDrawer(b.dataset.tab) }
 
 // tutor
@@ -1290,11 +1294,11 @@ function drawDecks() {
   el.innerHTML = decks.map((d, i) => `<div class="deck"><div class="dt">${esc(d.title)}</div><div class="ds">${d.cards.length} cards · <span class="due">${dueCards(d).length} due</span>${d.topic ? ` · ${esc(d.topic)}` : ''}</div>
     <div class="row"><button data-study="${i}" class="primary"${dueCards(d).length ? '' : ' disabled'}>review</button><button data-cram="${i}">all cards</button><button data-del="${i}" class="del">delete</button></div></div>`).join('')
 }
-$('#decks').onclick = e => {
+$('#decks').onclick = async e => {
   const b = e.target.closest('button'); if (!b) return
   if (b.dataset.study) startReview(decks[+b.dataset.study], false)
   if (b.dataset.cram) startReview(decks[+b.dataset.cram], true)
-  if (b.dataset.del && confirm(`delete "${decks[+b.dataset.del].title}"?`)) { decks.splice(+b.dataset.del, 1); saveDecks(); drawDecks() }
+  if (b.dataset.del && await confirmIt(`delete "${decks[+b.dataset.del].title}"?`, { help: `${decks[+b.dataset.del].cards.length} cards and their review history.`, yes: 'delete deck' })) { decks.splice(+b.dataset.del, 1); saveDecks(); drawDecks() }
 }
 async function makeCards({ topic = '', source = '' } = {}) {
   openDrawer('cards')
@@ -1425,7 +1429,7 @@ function viewNote(n) {
   $('#nvCopy').onclick = () => { navigator.clipboard.writeText(n.markdown); toast('copied') }
   $('#nvSave').onclick = () => download(new Blob([`# ${n.title}\n\n${n.markdown}`], { type: 'text/markdown' }), n.title.replace(/[^\w -]+/g, '').slice(0, 60) + '.md')
   $('#nvCards').onclick = () => makeCards({ source: n.markdown })
-  $('#nvDel').onclick = () => { if (!confirm('delete this note?')) return; notes.splice(notes.indexOf(n), 1); saveNotes(); v.hidden = true; drawNotes() }
+  $('#nvDel').onclick = async () => { if (!await confirmIt(`delete "${n.title}"?`, { yes: 'delete note' })) return; notes.splice(notes.indexOf(n), 1); saveNotes(); v.hidden = true; drawNotes() }
   drawNotes()
 }
 $('#notesMake').onclick = async () => {
@@ -1554,6 +1558,7 @@ addEventListener('keydown', e => {
   if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); return $('#searchView').hidden ? openSearch(getSelection().toString().trim().slice(0, 200)) : closeSearch() }
   if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'n') { e.preventDefault(); newChat() }
   if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); doSnip() }
+  if (e.ctrlKey && e.key.toLowerCase() === 'j' && !REMOTE) { e.preventDefault(); openTranslateTab() }
   if (e.ctrlKey && e.key.toLowerCase() === 'b') { e.preventDefault(); $('#drawerBtn').click() }
   if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'm') { e.preventDefault(); return makeMap() }
   if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'e') { e.preventDefault(); return openDone() }
@@ -1691,9 +1696,9 @@ function drawMaps() {
   $('#mapsList').innerHTML = maps.length ? maps.map((m, i) => `<div class="map-row" data-map="${i}"><span class="t">${icon('tree')}${esc(m.title)}</span><span class="d">${countNodes(m.root)} nodes · ${new Date(m.created).toLocaleDateString()}</span><span class="x" data-delmap="${i}" title="delete" aria-label="delete map">${icon('x')}</span></div>`).join('')
     : '<div class="empty-note">no mind maps yet. make one from this chat or any topic (Ctrl Shift M)</div>'
 }
-$('#mapsList').onclick = e => {
+$('#mapsList').onclick = async e => {
   const d = e.target.closest('[data-delmap]')
-  if (d) { e.stopPropagation(); if (confirm(`delete "${maps[+d.dataset.delmap].title}"?`)) { maps.splice(+d.dataset.delmap, 1); saveMaps(); drawMaps() } return }
+  if (d) { e.stopPropagation(); if (await confirmIt(`delete "${maps[+d.dataset.delmap].title}"?`, { help: `the whole mind map, ${countNodes(maps[+d.dataset.delmap].root)} nodes.`, yes: 'delete map' })) { maps.splice(+d.dataset.delmap, 1); saveMaps(); drawMaps() } return }
   const r = e.target.closest('[data-map]')
   if (r) openMap(maps[+r.dataset.map])
 }
@@ -1785,7 +1790,6 @@ async function makeMap({ topic = $('#mapTopic').value.trim(), open = true, web =
 $('#mapMake').onclick = () => makeMap()
 $('#mapTopic').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); makeMap() } }
 
-const BRANCH = ['#e8336f', '#a58bdc', '#7fd6e8', '#c9a865', '#ff8fb8', '#7fe8a8', '#c9b6ff', '#ff9a5c']
 let measure
 function textW(t, font) { measure ||= document.createElement('canvas').getContext('2d'); measure.font = font; return measure.measureText(t).width }
 function wrapText(t, max, font) {
@@ -1796,16 +1800,18 @@ function wrapText(t, max, font) {
   return lines.slice(0, 3)
 }
 // lay the tree out left to right: leaves stacked, parents centred on their children
+// the map's layout, NotebookLM style: a tree read left to right, soft rounded boxes, a ›/‹ knob on the right of every
+// box with children, and the lines leaving from that knob
+const KNOB = 11
 function layoutMap(root, collapsed) {
   const all = [], colW = []
   const walk = (n, depth, path, branch) => {
-    const font = depth === 0 ? '600 18px Segoe UI' : depth === 1 ? '600 14.5px Segoe UI' : '13.5px Segoe UI'
-    const lh = depth === 0 ? 23 : depth === 1 ? 19 : 18
-    const glyph = depth > 0 && KINDS[n.kind] ? 17 : 0
-    const lines = wrapText(n.label || '?', depth === 0 ? 190 : 170, font)
-    const w = Math.ceil(Math.max(...lines.map(l => textW(l, font)))) + (depth === 0 ? 40 : 28) + glyph, h = lines.length * lh + (depth === 0 ? 24 : 14)
+    const font = depth === 0 ? '600 17px Segoe UI' : depth === 1 ? '600 14.5px Segoe UI' : '14px Segoe UI'
+    const lh = depth === 0 ? 22 : 19
+    const lines = wrapText(n.label || '?', depth === 0 ? 220 : 240, font)
     const kids = n.children || []
-    const node = { n, depth, path, branch, lines, font, lh, w, h, glyph, kids: [], hasKids: kids.length > 0, open: !collapsed.has(path) }
+    const w = Math.ceil(Math.max(...lines.map(l => textW(l, font)))) + 36, h = lines.length * lh + (depth === 0 ? 26 : 20)
+    const node = { n, depth, path, branch, lines, font, lh, w, h, glyph: 0, kids: [], hasKids: kids.length > 0, open: !collapsed.has(path) }
     colW[depth] = Math.max(colW[depth] || 0, w)
     all.push(node)
     if (node.open) node.kids = kids.map((c, i) => walk(c, depth + 1, `${path}.${i}`, depth === 0 ? i : branch))
@@ -1814,18 +1820,16 @@ function layoutMap(root, collapsed) {
   const top = walk(root, 0, '0', -1)
   let y = 0
   const place = nd => {
-    if (!nd.kids.length) { nd.y = y + nd.h / 2; y += nd.h + 12; return }
+    if (!nd.kids.length) { nd.y = y + nd.h / 2; y += nd.h + 14; return }
     nd.kids.forEach(place)
     nd.y = (nd.kids[0].y + nd.kids.at(-1).y) / 2
-    if (nd.depth === 1) y += 14 // a little air between main branches
   }
   place(top)
   const colX = [0]
-  for (let d = 1; d < colW.length; d++) colX[d] = colX[d - 1] + colW[d - 1] + 70
+  for (let d = 1; d < colW.length; d++) colX[d] = colX[d - 1] + colW[d - 1] + KNOB * 2 + 64
   for (const nd of all) nd.x = colX[nd.depth]
-  return { nodes: all, top, width: colX.at(-1) + colW.at(-1), height: y }
+  return { nodes: all, top, width: colX.at(-1) + colW.at(-1) + KNOB * 2, height: Math.max(0, y - 14) }
 }
-const hexA = (hex, a) => hex + Math.round(a * 255).toString(16).padStart(2, '0')
 // dashed curves between related nodes in different branches, with what relates them
 function linkSvg(layout, links, light, bg, sel = '') {
   if (!links?.length) return { paths: '', labels: '' }
@@ -1847,35 +1851,38 @@ function linkSvg(layout, links, light, bg, sel = '') {
   }
   return { paths, labels }
 }
-function mapSvg(layout, { theme = 'dark', sel = '', links = null, hits = null, busy = '' } = {}) {
+function mapSvg(layout, { theme = 'dark', sel = '', links = null, hits = null, busy = '', fresh = null } = {}) {
   const light = theme === 'light'
-  const ink = light ? '#1d1424' : '#e9e1ee', bg = light ? '#ffffff' : '#0e0a13'
+  // one calm tone per level, like NotebookLM, in lilith's colours
+  const C = light
+    ? { root: '#f6dbe7', rootLine: '#e8a9c3', l1: '#efe9f7', l2: '#f8f5fb', line: '#d9cfe5', ink: '#1d1424', rootInk: '#3b0d22', wire: '#b8abc6', knob: '#ffffff', knobInk: '#5b4a6b', bg: '#ffffff' }
+    : { root: '#3b1a2d', rootLine: '#7a2f52', l1: '#241b2f', l2: '#1a1422', line: '#3a2f47', ink: '#e9e1ee', rootInk: '#fff7fa', wire: '#5d5170', knob: '#2b2236', knobInk: '#d9cfe5', bg: '#0e0a13' }
+  const enter = nd => fresh && !fresh.has(nd.path) ? ' enter' : ''
   let tree = '', nodes = ''
   const walk = nd => {
     for (const k of nd.kids) {
-      const c = BRANCH[k.branch % BRANCH.length]
-      const x1 = nd.x + nd.w, y1 = nd.y, x2 = k.x, y2 = k.y, mx = (x1 + x2) / 2
-      tree += `<path d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}" fill="none" stroke="${c}" stroke-width="${k.depth === 1 ? 3 : 2}" stroke-opacity="${light ? 0.8 : 0.7}"/>`
+      const x1 = nd.x + nd.w + KNOB * 2, y1 = nd.y, x2 = k.x, y2 = k.y, mx = x1 + (x2 - x1) * 0.5
+      tree += `<path class="wire${enter(k)}" d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}" fill="none" stroke="${C.wire}" stroke-width="1.6"/>`
       walk(k)
     }
   }
   walk(layout.top)
   const hitSet = new Set(hits || [])
   for (const nd of layout.nodes) {
-    const c = nd.depth === 0 ? '#e8336f' : BRANCH[nd.branch % BRANCH.length]
-    const fill = nd.depth === 0 ? c : nd.depth === 1 ? hexA(c, light ? 0.2 : 0.22) : light ? hexA(c, 0.08) : '#17111f'
-    const stroke = nd.depth === 0 ? c : hexA(c, nd.depth === 1 ? 1 : 0.6)
-    const tc = nd.depth === 0 ? '#fff' : ink
-    const ty = nd.y - (nd.lines.length * nd.lh) / 2 + nd.lh * 0.75
-    const cx = nd.x + nd.glyph + (nd.w - nd.glyph) / 2
-    const text = nd.lines.map((l, i) => `<text x="${cx}" y="${ty + i * nd.lh}" text-anchor="middle" fill="${tc}" style="font:${nd.font}">${esc(l)}</text>`).join('')
-    const glyph = nd.glyph ? `<text x="${nd.x + 13}" y="${nd.y + 5}" text-anchor="middle" fill="${c}" style="font:600 13px Segoe UI Symbol, Segoe UI"><title>${nd.n.kind}</title>${KINDS[nd.n.kind]}</text>` : ''
-    const dot = nd.n.detail && nd.depth > 0 ? `<circle cx="${nd.x + nd.w - 6}" cy="${nd.y - nd.h / 2 + 6}" r="2.4" fill="${c}"/>` : ''
-    const knob = nd.hasKids && nd.depth > 0 ? `<g class="knob" data-toggle="${nd.path}"><circle cx="${nd.x + nd.w}" cy="${nd.y}" r="8" fill="${bg}" stroke="${c}" stroke-width="1.5"/><text x="${nd.x + nd.w}" y="${nd.y + 4}" text-anchor="middle" fill="${c}" style="font:600 12px Segoe UI">${nd.open ? '−' : nd.n.children.length}</text></g>` : ''
-    const cls = ['node', nd.path === sel && 'sel', hitSet.has(nd.path) && 'hit', nd.path === busy && 'busy'].filter(Boolean).join(' ')
-    nodes += `<g class="${cls}" data-path="${nd.path}"><title>${esc(nd.n.note || nd.n.label)}</title><rect x="${nd.x}" y="${nd.y - nd.h / 2}" width="${nd.w}" height="${nd.h}" rx="${nd.depth === 0 ? 16 : 10}" fill="${fill}" stroke="${stroke}" stroke-width="${nd.depth === 0 ? 0 : 1.5}"/>${glyph}${dot}${text}</g>${knob}`
+    const root = nd.depth === 0
+    const fill = root ? C.root : nd.depth === 1 ? C.l1 : C.l2
+    const stroke = root ? C.rootLine : C.line
+    const ty = nd.y - (nd.lines.length * nd.lh) / 2 + nd.lh * 0.74
+    const text = nd.lines.map((l, i) => `<text x="${nd.x + 18}" y="${ty + i * nd.lh}" fill="${root ? C.rootInk : C.ink}" style="font:${nd.font}">${esc(l)}</text>`).join('')
+    const cls = ['node', nd.path === sel && 'sel', hitSet.has(nd.path) && 'hit', nd.path === busy && 'busy'].filter(Boolean).join(' ') + enter(nd)
+    const tip = esc([nd.n.kind && nd.n.kind !== 'concept' ? nd.n.kind : '', nd.n.note || nd.n.label].filter(Boolean).join(' · '))
+    nodes += `<g class="${cls}" data-path="${nd.path}"><title>${tip}</title><rect x="${nd.x}" y="${nd.y - nd.h / 2}" width="${nd.w}" height="${nd.h}" rx="${Math.min(nd.h / 2, 14)}" fill="${fill}" stroke="${stroke}" stroke-width="1"/>${text}</g>`
+    if (nd.hasKids) { // the ›/‹ knob that unfolds and folds, just right of the box
+      const kx = nd.x + nd.w + KNOB, a = nd.open ? -1 : 1
+      nodes += `<g class="knob${enter(nd)}" data-toggle="${nd.path}"><title>${nd.open ? 'fold' : `unfold ${nd.n.children.length}`}</title><circle cx="${kx}" cy="${nd.y}" r="${KNOB}" fill="${C.knob}" stroke="${C.line}" stroke-width="1"/><path d="M${kx - 2.5 * a},${nd.y - 4.5} L${kx + 2.5 * a},${nd.y} L${kx - 2.5 * a},${nd.y + 4.5}" fill="none" stroke="${C.knobInk}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g>`
+    }
   }
-  const x = linkSvg(layout, links, light, bg, sel)
+  const x = linkSvg(layout, links, light, C.bg, sel)
   return tree + x.paths + nodes + x.labels
 }
 // the map as markdown: main branches as headings, the rest as nested bullets with their details
@@ -1899,11 +1906,19 @@ function mapOutline(m, { h1 = true } = {}) {
   return out.join('\n')
 }
 
-const mv = { map: null, collapsed: new Set(), x: 0, y: 0, k: 1, sel: '', layout: null, hits: [], hitI: -1, links: true, busy: '', busyMap: null, deepening: null }
+const mv = { map: null, collapsed: new Set(), x: 0, y: 0, k: 1, sel: '', layout: null, hits: [], hitI: -1, links: false, busy: '', busyMap: null, deepening: null }
 function nodeAt(path, root = mv.map.root) { let n = root; for (const i of path.split('.').slice(1)) n = n?.children?.[+i]; return n }
 function pathLabels(path, root = mv.map.root) { const out = []; let n = root; out.push(n.label); for (const i of path.split('.').slice(1)) { n = n.children[+i]; out.push(n.label) } return out }
 const parentPath = p => p.split('.').slice(0, -1).join('.')
 function unfoldTo(path) { const parts = path.split('.'); for (let i = 1; i < parts.length; i++) mv.collapsed.delete(parts.slice(0, i).join('.')) }
+// fold or unfold a box, keeping it where it is on screen while its children slide in
+function toggleNode(p) {
+  const before = mv.layout?.nodes.find(n => n.path === p)
+  mv.collapsed.has(p) ? mv.collapsed.delete(p) : mv.collapsed.add(p)
+  mv.animate = true; drawMap(); mv.animate = false
+  const after = mv.layout.nodes.find(n => n.path === p)
+  if (before && after) { mv.x -= (after.x - before.x) * mv.k; mv.y -= (after.y - before.y) * mv.k; keepInView(); applyView() }
+}
 function foldFrom(depth) {
   mv.collapsed = new Set()
   const walk = (n, path, d) => { if (d >= depth && n.children?.length) mv.collapsed.add(path); (n.children || []).forEach((c, i) => walk(c, `${path}.${i}`, d + 1)) }
@@ -1918,7 +1933,7 @@ function openMap(m, { select = '' } = {}) {
   if (!m) return toast('that map is gone', true)
   mv.map = m; mv.sel = ''; mv.hits = []; mv.hitI = -1; mv.touched = false
   $('#mvFind').value = ''; $('#mvFindN').textContent = ''
-  if (countNodes(m.root) > 60) foldFrom(2); else mv.collapsed = new Set()
+  if (countNodes(m.root) > 12) foldFrom(1); else mv.collapsed = new Set() // the topic and its main branches; unfold from there
   $('#mvTitle').textContent = m.title
   mapCount()
   $('#mapView').hidden = false
@@ -1929,8 +1944,9 @@ function openMap(m, { select = '' } = {}) {
 }
 function closeMap() { $('#mapView').hidden = true }
 function drawMap() {
+  const shown = mv.layout ? new Set(mv.layout.nodes.map(n => n.path)) : null
   mv.layout = layoutMap(mv.map.root, mv.collapsed)
-  $('#mvSvgEl').innerHTML = `<g id="mvG" transform="translate(${mv.x},${mv.y}) scale(${mv.k})">${mapSvg(mv.layout, { sel: mv.sel, links: mv.links ? mv.map.links : null, hits: mv.hits, busy: mv.busyMap === mv.map ? mv.busy : '' })}</g>`
+  $('#mvSvgEl').innerHTML = `<g id="mvG" transform="translate(${mv.x},${mv.y}) scale(${mv.k})">${mapSvg(mv.layout, { fresh: mv.animate ? shown : null, sel: mv.sel, links: mv.links ? mv.map.links : null, hits: mv.hits, busy: mv.busyMap === mv.map ? mv.busy : '' })}</g>`
 }
 const applyView = () => $('#mvG')?.setAttribute('transform', `translate(${mv.x},${mv.y}) scale(${mv.k})`)
 function fitMap() {
@@ -1966,9 +1982,10 @@ function showNodePanel() {
     ${n.children?.length ? `<div class="mvn-kids">${n.children.length} branch${n.children.length === 1 ? '' : 'es'}: ${n.children.map(c => esc(c.label)).join(' · ')}</div>` : ''}
     <div class="mvn-acts">
       <button data-mv="explain" class="primary" title="Enter">explain</button>
+      <button data-mv="ask" title="A: ask lilith your own question about this">ask lilith</button>
       <button data-mv="quiz">quiz me</button>
       <button data-mv="expand" title="E: more branches under this one, written by the model">${mv.busyMap === mv.map && mv.busy === mv.sel ? 'growing…' : '✺ expand'}</button>
-      <button data-mv="search" title="search the web for this">${icon('search')} look up</button>
+      <button data-mv="search" title="search for this in your browser">${icon('search')} look up</button>
       <button data-mv="add" title="add a branch by hand">+ child</button>
       <button data-mv="rename" title="F2">rename</button>
       ${mv.sel !== '0' ? '<button data-mv="del" class="danger" title="Delete">delete</button>' : ''}
@@ -1996,8 +2013,18 @@ async function nodeAction(act, path = mv.sel) {
     if (act === 'explain') return send(`From my mind map of ${trail[0]}: explain "${trail.at(-1)}"${trail.length > 2 ? ` (under ${trail.slice(1, -1).join(' → ')})` : ''}. What is it, why does it matter, and how does it connect to the rest? Use an example, and a picture if one helps.`)
     return send(`Ask me one question that checks I understand "${trail.at(-1)}" (part of ${trail[0]}). Wait for my answer, then tell me how I did.`)
   }
+  if (act === 'ask') {
+    if (gen) return toast('still answering. esc stops it')
+    const q = await askText(`ask lilith about "${n.label}"`, { help: trail.length > 1 ? trail.join(' › ') : '' })
+    if (!q) return
+    closeMap()
+    return send(`About "${trail.at(-1)}" from my mind map of ${trail[0]}${trail.length > 2 ? ` (under ${trail.slice(1, -1).join(' → ')})` : ''}: ${q}`)
+  }
   if (act === 'expand') return expandNode(path)
-  if (act === 'search') return openSearch(trail.length > 1 && !trail.at(-1).toLowerCase().includes(trail[0].toLowerCase()) ? `${trail.at(-1)} ${trail[0]}` : trail.at(-1), 'web')
+  if (act === 'search') {
+    const q = trail.length > 1 && !trail.at(-1).toLowerCase().includes(trail[0].toLowerCase()) ? `${trail.at(-1)} ${trail[0]}` : trail.at(-1)
+    return window.open('https://www.google.com/search?q=' + encodeURIComponent(q), '_blank', 'noopener')
+  }
   if (act === 'add') {
     const label = await askText('new branch', { help: `under "${n.label}"` })
     if (!label) return
@@ -2013,7 +2040,7 @@ async function nodeAction(act, path = mv.sel) {
   }
   if (act === 'del' && path !== '0') {
     const kids = countNodes(n) - 1
-    if (!confirm(`delete "${n.label}"${kids ? ` and the ${kids} node${kids === 1 ? '' : 's'} under it` : ''}?`)) return
+    if (!await confirmIt(`delete "${n.label}"?`, { help: kids ? `and the ${kids} node${kids === 1 ? '' : 's'} under it.` : '', yes: 'delete' })) return
     const par = parentPath(path), i = +path.split('.').at(-1), p = nodeAt(par)
     p.children.splice(i, 1)
     if (!p.children.length) delete p.children
@@ -2083,41 +2110,103 @@ $('#mvAsk').onkeydown = e => {
   closeMap()
   send(q, { extraSystem: `The student is looking at their mind map "${m.title}" while asking this. The map, as an outline:\n\n${mapOutline(m)}\n\nAnswer with the map in mind and name the branches you draw on. If the map is missing something important or gets something wrong, say so.` })
 }
+// moving around the map: drag (with a flick of momentum), pinch or ctrl+scroll to zoom, scroll to move
+const clampK = k => Math.max(0.15, Math.min(3, k))
+function zoomAt(px, py, k) { k = clampK(k); mv.x = px - (px - mv.x) * (k / mv.k); mv.y = py - (py - mv.y) * (k / mv.k); mv.k = k }
+function keepInView() { // always leave a corner of the map on screen, so it can't be flung away and lost
+  const r = $('#mvSvgEl').getBoundingClientRect(), L = mv.layout
+  if (!L) return
+  const m = 80
+  mv.x = Math.min(r.width - m, Math.max(m - L.width * mv.k, mv.x))
+  mv.y = Math.min(r.height - m, Math.max(m - L.height * mv.k, mv.y))
+}
 {
   const svg = $('#mvSvgEl')
-  let drag = null
-  svg.addEventListener('pointerdown', e => { mv.touched = true; drag = { x: e.clientX, y: e.clientY, ox: mv.x, oy: mv.y, moved: false } })
-  addEventListener('pointermove', e => {
-    if (!drag) return
-    const dx = e.clientX - drag.x, dy = e.clientY - drag.y
-    if (Math.abs(dx) + Math.abs(dy) > 4) { drag.moved = true; svg.classList.add('drag') }
-    if (drag.moved) { mv.x = drag.ox + dx; mv.y = drag.oy + dy; applyView() }
+  const pts = new Map() // the fingers (or the mouse) on the map
+  let g = null, glide = 0, moved = false, finger = false
+  const mid = () => { const [a, b] = [...pts.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 } }
+  const local = (x, y) => { const r = svg.getBoundingClientRect(); return { x: x - r.left, y: y - r.top } }
+  const start = () => {
+    cancelAnimationFrame(glide)
+    if (pts.size === 1) { const [p] = pts.values(); g = { kind: 'drag', x: p.x, y: p.y, ox: mv.x, oy: mv.y, vx: 0, vy: 0, t: performance.now(), lx: p.x, ly: p.y } }
+    else if (pts.size === 2) { const m = mid(), l = local(m.x, m.y); g = { kind: 'pinch', d: m.d, k: mv.k, wx: (l.x - mv.x) / mv.k, wy: (l.y - mv.y) / mv.k } }
+  }
+  svg.addEventListener('pointerdown', e => {
+    mv.touched = true
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (pts.size === 1) moved = false
+    finger = e.pointerType !== 'mouse'
+    start()
   })
-  addEventListener('pointerup', () => { svg.classList.remove('drag'); setTimeout(() => { drag = null }) })
+  svg.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId) || !g) return
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    const hold = () => { for (const id of pts.keys()) try { svg.setPointerCapture(id) } catch {} } // only once it's really a drag, so taps still land on nodes
+    if (g.kind === 'pinch' && pts.size === 2) {
+      if (!moved) hold()
+      const m = mid(), l = local(m.x, m.y)
+      mv.k = clampK(g.k * m.d / g.d)
+      mv.x = l.x - g.wx * mv.k; mv.y = l.y - g.wy * mv.k
+      moved = true
+    } else if (g.kind === 'drag') {
+      const p = pts.get(e.pointerId), dx = p.x - g.x, dy = p.y - g.y
+      if (!moved && Math.abs(dx) + Math.abs(dy) > 5) { moved = true; svg.classList.add('drag'); hold() }
+      if (!moved) return
+      const now = performance.now(), dt = Math.max(1, now - g.t)
+      g.vx = 0.8 * ((p.x - g.lx) / dt) + 0.2 * g.vx; g.vy = 0.8 * ((p.y - g.ly) / dt) + 0.2 * g.vy
+      g.t = now; g.lx = p.x; g.ly = p.y
+      mv.x = g.ox + dx; mv.y = g.oy + dy
+    }
+    keepInView(); applyView()
+  })
+  const lift = e => {
+    if (!pts.delete(e.pointerId)) return
+    svg.classList.remove('drag')
+    const flick = finger && g?.kind === 'drag' && moved // a flicked finger glides on; a mouse stops where you let go && performance.now() - g.t < 80 && Math.hypot(g.vx, g.vy) > 0.25
+    if (flick) { // let it glide to a stop
+      let vx = g.vx * 16, vy = g.vy * 16
+      const step = () => { mv.x += vx; mv.y += vy; vx *= 0.92; vy *= 0.92; keepInView(); applyView(); if (Math.hypot(vx, vy) > 0.4) glide = requestAnimationFrame(step) }
+      glide = requestAnimationFrame(step)
+    }
+    g = null
+    if (pts.size) start() // a finger is still down: carry on dragging with it
+  }
+  svg.addEventListener('pointerup', lift)
+  svg.addEventListener('pointercancel', lift)
   svg.addEventListener('wheel', e => {
-    e.preventDefault(); mv.touched = true
-    const r = svg.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top
-    const k = Math.max(0.15, Math.min(3, mv.k * Math.exp(-e.deltaY * 0.0015)))
-    mv.x = px - (px - mv.x) * (k / mv.k); mv.y = py - (py - mv.y) * (k / mv.k); mv.k = k
-    applyView()
+    e.preventDefault(); mv.touched = true; cancelAnimationFrame(glide)
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? svg.clientHeight : 1
+    if (e.ctrlKey || e.metaKey) { // ctrl+scroll, and a trackpad pinch (which arrives as ctrl+wheel)
+      const l = local(e.clientX, e.clientY)
+      zoomAt(l.x, l.y, mv.k * Math.exp(-e.deltaY * unit * (e.ctrlKey && Math.abs(e.deltaY) < 50 ? 0.01 : 0.0015)))
+    } else {
+      mv.x -= (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * unit
+      mv.y -= (e.shiftKey && !e.deltaX ? 0 : e.deltaY) * unit
+    }
+    keepInView(); applyView()
   }, { passive: false })
   svg.addEventListener('click', e => {
-    if (drag?.moved) return
+    if (moved) { moved = false; return }
     const t = e.target.closest('[data-toggle]')
-    if (t) { const p = t.dataset.toggle; mv.collapsed.has(p) ? mv.collapsed.delete(p) : mv.collapsed.add(p); return drawMap() }
-    const g = e.target.closest('.node')
-    selectNode(g ? g.dataset.path : '')
+    if (t) return toggleNode(t.dataset.toggle)
+    const n = e.target.closest('.node')
+    selectNode(n ? n.dataset.path : '')
   })
   svg.addEventListener('dblclick', e => {
-    const g = e.target.closest('.node'); if (!g) return
-    const p = g.dataset.path
-    if (nodeAt(p).children?.length && p !== '0') { mv.collapsed.has(p) ? mv.collapsed.delete(p) : mv.collapsed.add(p); drawMap() }
+    const n = e.target.closest('.node'); if (!n) return
+    const p = n.dataset.path
+    if (nodeAt(p).children?.length && p !== '0') toggleNode(p)
   })
 }
 // keys inside the map
 addEventListener('keydown', e => {
   if ($('#mapView').hidden || !mv.map || !$('#searchView').hidden || document.querySelector('dialog[open]')) return
   if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); $('#mvFind').focus(); $('#mvFind').select(); return }
+  if ((e.key === '+' || e.key === '=' || e.key === '-') && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) {
+    e.preventDefault(); const r = $('#mvSvgEl').getBoundingClientRect()
+    zoomAt(r.width / 2, r.height / 2, mv.k * (e.key === '-' ? 1 / 1.25 : 1.25)); keepInView(); return applyView()
+  }
   if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || e.ctrlKey || e.altKey || e.metaKey) return
   const sel = mv.sel
   if (!sel) { if (/^Arrow/.test(e.key)) { e.preventDefault(); selectNode('0', { center: true }) } return }
@@ -2129,9 +2218,10 @@ addEventListener('keydown', e => {
     const col = mv.layout.nodes.filter(n => n.depth === me.depth).sort((a, b) => a.y - b.y)
     return go(col[col.indexOf(me) + (e.key === 'ArrowUp' ? -1 : 1)]?.path)
   }
-  if (e.key === ' ') { e.preventDefault(); if (sel !== '0' && nodeAt(sel).children?.length) { mv.collapsed.has(sel) ? mv.collapsed.delete(sel) : mv.collapsed.add(sel); drawMap() } return }
+  if (e.key === ' ') { e.preventDefault(); if (nodeAt(sel).children?.length) toggleNode(sel); return }
   if (e.key === 'e' || e.key === 'E') { e.preventDefault(); return expandNode(sel) }
   if (e.key === 'f' || e.key === 'F') { e.preventDefault(); return fitMap() }
+  if (e.key === 'a' || e.key === 'A') { e.preventDefault(); return nodeAction('ask') }
   if (e.key === 'Enter') { e.preventDefault(); return nodeAction('explain') }
   if (e.key === 'F2') { e.preventDefault(); return nodeAction('rename') }
   if (e.key === 'Delete') { e.preventDefault(); return nodeAction('del') }
@@ -2160,6 +2250,18 @@ $('#mvPng').onclick = async () => {
 }
 $('#mvMd').onclick = () => { download(new Blob([mapOutline(mv.map)], { type: 'text/markdown' }), fileName(mv.map.title) + '.md'); toast('outline saved to your Downloads') }
 $('#mvNoteBtn').onclick = () => { const m = mv.map; closeMap(); saveNote({ title: `${m.title} (mind map)`, markdown: mapOutline(m, { h1: false }), chat: m.chat }) }
+
+// ---------------------------------------------------------------- are you sure? in lilith's own dialog, not the browser's grey box
+function confirmIt(title, { help = '', yes = 'delete', danger = true } = {}) {
+  const d = $('#yesDlg')
+  $('#yesTitle').textContent = title
+  $('#yesHelp').textContent = help; $('#yesHelp').hidden = !help
+  $('#yesOk').textContent = yes; $('#yesOk').classList.toggle('danger', danger)
+  d.returnValue = ''
+  d.showModal(); $('#yesOk').focus()
+  return new Promise(res => d.addEventListener('close', () => res(d.returnValue === 'yes'), { once: true }))
+}
+$('#yesDlg').addEventListener('click', e => { if (e.target === $('#yesDlg')) $('#yesDlg').close('no') }) // a tap outside is a no
 
 // ---------------------------------------------------------------- a text box in a dialog (the standalone app has no prompt())
 function askText(title, { help = '', value = '' } = {}) {
@@ -2590,6 +2692,21 @@ async function exportPack() {
   } catch (e) { console.error(e); toast(`export failed: ${e.message}`, true); busy.innerHTML = "" }
   finally { go.disabled = false }
 }
+
+// ---------------------------------------------------------------- translate tab
+const openTranslate = setupTranslate({
+  $, $$, esc, getJ, postJ, icon, toast, confirmIt,
+  addDeck(title, cards) {
+    if (!cards.length) return toast('no terms to make cards from')
+    decks.unshift({ id: newId(), title, topic: '', created: Date.now(), chat: null, cards: cards.map(c => ({ q: c.q, a: c.a, due: 0, ivl: 0, ease: 2.5, reps: 0 })) })
+    saveDecks(); openDrawer('cards'); toast(`${cards.length} cards added`)
+  },
+  useInChat(text) {
+    input.value = text; autosize()
+    if (matchMedia('(max-width: 860px)').matches) closeDrawer()
+    input.focus()
+  },
+})
 
 // ---------------------------------------------------------------- start
 async function boot() {
