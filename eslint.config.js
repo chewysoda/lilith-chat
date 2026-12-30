@@ -1,4 +1,3 @@
-// npm run lint. Catches real mistakes (undefined names, unreachable code, typos in variable names), not style.
 import js from '@eslint/js'
 import globals from 'globals'
 
@@ -15,12 +14,12 @@ export default [
       'no-useless-assignment': 'warn',
     },
   },
-  { // the server, terminal app, electron shell and tests
+  {
     files: ['**/*.mjs', '**/*.cjs'],
     languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: { ...globals.node } },
   },
   { files: ['**/*.cjs'], languageOptions: { sourceType: 'commonjs' } },
-  { // the page: plain browser JS, plus the libraries index.html loads with <script> tags
+  {
     files: ['desktop/public/**/*.js'],
     languageOptions: {
       ecmaVersion: 'latest', sourceType: 'module',

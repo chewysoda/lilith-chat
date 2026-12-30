@@ -1,4 +1,3 @@
-/* the translate tab */
 #drawer .tabs button { flex: 1 1 auto; }
 #drawer:has([data-pane="translate"]:not([hidden])) { width: 440px; }
 #trViews { margin-bottom: 14px; }

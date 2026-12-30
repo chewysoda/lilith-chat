@@ -11,7 +11,7 @@ const DATA = JSON.parse(readFileSync(new URL('./her.json', import.meta.url), 'ut
 export const HW = DATA.w, HH = DATA.h
 const BASE = DATA.rows.join('')
 const PAL = DATA.palette.map(h => parseInt(h.slice(1), 16))
-const [NAVY, PINK, PALE, SKY, INDIGO, VIOLET] = [0, 1, 2, 3, 4, 5]
+const [NAVY, PINK, PALE, SKY, , VIOLET] = [0, 1, 2, 3, 4, 5]
 // themes: the same six slots in other colours, plus the animated bits (rays, eyes, tears, blush).
 // lavender (the claude tab) was sampled cell by cell from a screenshot of her recoloured in purples.
 const THEMES = {

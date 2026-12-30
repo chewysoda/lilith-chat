@@ -1,4 +1,3 @@
-// the desktop server's HTTP API, run for real on a spare port with an empty data folder (no models needed)
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -108,13 +107,13 @@ test('the phone port passes token-holding requests through to the server', async
   const { token } = setRemote({ enabled: true })
   applyRemote(PORT)
   const phone = (path, t) => fetch(`http://127.0.0.1:${REMOTE}${path}`, { headers: t ? { authorization: `Bearer ${t}` } : {} })
-  for (let i = 0; i < 50; i++) { try { await phone('/api/ping', token); break } catch { await new Promise(r => setTimeout(r, 100)) } } // until the port is open
+  for (let i = 0; i < 50; i++) { try { await phone('/api/ping', token); break } catch { await new Promise(r => setTimeout(r, 100)) } }
   try {
     const ok = await phone('/api/ping', token)
     assert.equal(ok.status, 200)
     assert.deepEqual(await ok.json(), { lilith: true })
     assert.equal((await phone('/api/chats', token)).status, 200)
-    assert.equal((await phone('/api/ping')).status, 401) // no token
+    assert.equal((await phone('/api/ping')).status, 401)
     assert.equal((await phone('/api/snip', token)).status, 403) // never anything that drives the PC
   } finally { setRemote({ enabled: false }); applyRemote(PORT) }
 })

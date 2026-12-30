@@ -1,4 +1,3 @@
-// the translate tab: plain words to checked terms and a full prompt, through jargon_core (desktop/jargon.mjs)
 const NAMES = { game_design: 'game design', code: 'code', ui_ux: 'UI/UX', engineering: 'engineering' }
 const OK_URL = /^https?:\/\//i
 
@@ -32,7 +31,6 @@ export function setupTranslate({ $, $$, esc, getJ, postJ, icon, toast, confirmIt
     finally { busy = false; $('#trGo').disabled = false }
   }
 
-  // ---- translate
   const field = () => {
     const a = $('#trField').value, b = $('#trField2').value
     return a === 'auto' || !b || a === b ? a : `${a}+${b}`
@@ -115,7 +113,6 @@ export function setupTranslate({ $, $$, esc, getJ, postJ, icon, toast, confirmIt
     })
   }
 
-  // ---- reverse
   const drawReverse = r => {
     out.innerHTML = `${r.plain ? `<label>in plain words</label><p class="trPlain">${esc(r.plain)}</p>` : '<div class="empty-note">no glossary term in there, so there is nothing i can explain safely.</div>'}
       ${r.unknown.length ? `<label>not in the glossary</label><p class="trWarn">${r.unknown.map(esc).join(', ')}</p>` : ''}
@@ -124,7 +121,6 @@ export function setupTranslate({ $, $$, esc, getJ, postJ, icon, toast, confirmIt
     result = { plain: r.plain }
   }
 
-  // ---- history
   async function drawHistory(q = '') {
     const { items } = await api('history?q=' + encodeURIComponent(q))
     if (view !== 'history') return
@@ -132,7 +128,6 @@ export function setupTranslate({ $, $$, esc, getJ, postJ, icon, toast, confirmIt
       <button type="button" class="icon" data-tr="forget" data-id="${h.id}" aria-label="delete">${icon('x')}</button></div>`).join('') || '<div class="empty-note">nothing here yet</div>'
   }
 
-  // ---- glossary
   async function drawGlossary() {
     const q = $('#trFind').value.trim(), f = $('#trGField').value
     const [{ entries }, { items }] = await Promise.all([api(`entries?q=${encodeURIComponent(q)}&field=${f}`), api('pending')])
@@ -157,7 +152,6 @@ export function setupTranslate({ $, $$, esc, getJ, postJ, icon, toast, confirmIt
     return { ...editing, ...d, field: editing.id ? editing.field : d.field }
   }
 
-  // ---- your setup
   async function drawProfile() {
     const { keys, profiles } = await api('profile')
     if (view !== 'setup') return
@@ -165,7 +159,6 @@ export function setupTranslate({ $, $$, esc, getJ, postJ, icon, toast, confirmIt
       ${Object.entries(ks).map(([k, l]) => `<label>${esc(l)}<input name="${k}" value="${esc(profiles[f][k])}"></label>`).join('')}<div class="actions"><button class="primary">save</button></div></form>`).join('')}`
   }
 
-  // ---- accuracy
   async function drawScores() {
     clearTimeout(evalTimer)
     const e = await api('eval')
@@ -184,7 +177,6 @@ export function setupTranslate({ $, $$, esc, getJ, postJ, icon, toast, confirmIt
     if (e.running) evalTimer = setTimeout(() => drawScores().catch(fail), 2500)
   }
 
-  // ---- views
   async function show(v) {
     view = v
     clearTimeout(evalTimer)

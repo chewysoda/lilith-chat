@@ -1,4 +1,3 @@
-// pasting links into the sources dialog (desktop/library.mjs)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseLinks } from '../desktop/library.mjs'

@@ -1853,7 +1853,6 @@ function linkSvg(layout, links, light, bg, sel = '') {
 }
 function mapSvg(layout, { theme = 'dark', sel = '', links = null, hits = null, busy = '', fresh = null } = {}) {
   const light = theme === 'light'
-  // one calm tone per level, like NotebookLM, in lilith's colours
   const C = light
     ? { root: '#f6dbe7', rootLine: '#e8a9c3', l1: '#efe9f7', l2: '#f8f5fb', line: '#d9cfe5', ink: '#1d1424', rootInk: '#3b0d22', wire: '#b8abc6', knob: '#ffffff', knobInk: '#5b4a6b', bg: '#ffffff' }
     : { root: '#3b1a2d', rootLine: '#7a2f52', l1: '#241b2f', l2: '#1a1422', line: '#3a2f47', ink: '#e9e1ee', rootInk: '#fff7fa', wire: '#5d5170', knob: '#2b2236', knobInk: '#d9cfe5', bg: '#0e0a13' }
@@ -1877,7 +1876,7 @@ function mapSvg(layout, { theme = 'dark', sel = '', links = null, hits = null, b
     const cls = ['node', nd.path === sel && 'sel', hitSet.has(nd.path) && 'hit', nd.path === busy && 'busy'].filter(Boolean).join(' ') + enter(nd)
     const tip = esc([nd.n.kind && nd.n.kind !== 'concept' ? nd.n.kind : '', nd.n.note || nd.n.label].filter(Boolean).join(' · '))
     nodes += `<g class="${cls}" data-path="${nd.path}"><title>${tip}</title><rect x="${nd.x}" y="${nd.y - nd.h / 2}" width="${nd.w}" height="${nd.h}" rx="${Math.min(nd.h / 2, 14)}" fill="${fill}" stroke="${stroke}" stroke-width="1"/>${text}</g>`
-    if (nd.hasKids) { // the ›/‹ knob that unfolds and folds, just right of the box
+    if (nd.hasKids) {
       const kx = nd.x + nd.w + KNOB, a = nd.open ? -1 : 1
       nodes += `<g class="knob${enter(nd)}" data-toggle="${nd.path}"><title>${nd.open ? 'fold' : `unfold ${nd.n.children.length}`}</title><circle cx="${kx}" cy="${nd.y}" r="${KNOB}" fill="${C.knob}" stroke="${C.line}" stroke-width="1"/><path d="M${kx - 2.5 * a},${nd.y - 4.5} L${kx + 2.5 * a},${nd.y} L${kx - 2.5 * a},${nd.y + 4.5}" fill="none" stroke="${C.knobInk}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g>`
     }
@@ -1933,7 +1932,7 @@ function openMap(m, { select = '' } = {}) {
   if (!m) return toast('that map is gone', true)
   mv.map = m; mv.sel = ''; mv.hits = []; mv.hitI = -1; mv.touched = false
   $('#mvFind').value = ''; $('#mvFindN').textContent = ''
-  if (countNodes(m.root) > 12) foldFrom(1); else mv.collapsed = new Set() // the topic and its main branches; unfold from there
+  if (countNodes(m.root) > 12) foldFrom(1); else mv.collapsed = new Set()
   $('#mvTitle').textContent = m.title
   mapCount()
   $('#mapView').hidden = false
@@ -2122,7 +2121,7 @@ function keepInView() { // always leave a corner of the map on screen, so it can
 }
 {
   const svg = $('#mvSvgEl')
-  const pts = new Map() // the fingers (or the mouse) on the map
+  const pts = new Map()
   let g = null, glide = 0, moved = false, finger = false
   const mid = () => { const [a, b] = [...pts.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 } }
   const local = (x, y) => { const r = svg.getBoundingClientRect(); return { x: x - r.left, y: y - r.top } }
@@ -2163,14 +2162,14 @@ function keepInView() { // always leave a corner of the map on screen, so it can
   const lift = e => {
     if (!pts.delete(e.pointerId)) return
     svg.classList.remove('drag')
-    const flick = finger && g?.kind === 'drag' && moved // a flicked finger glides on; a mouse stops where you let go && performance.now() - g.t < 80 && Math.hypot(g.vx, g.vy) > 0.25
-    if (flick) { // let it glide to a stop
+    const flick = finger && g?.kind === 'drag' && moved && performance.now() - g.t < 80 && Math.hypot(g.vx, g.vy) > 0.25
+    if (flick) {
       let vx = g.vx * 16, vy = g.vy * 16
       const step = () => { mv.x += vx; mv.y += vy; vx *= 0.92; vy *= 0.92; keepInView(); applyView(); if (Math.hypot(vx, vy) > 0.4) glide = requestAnimationFrame(step) }
       glide = requestAnimationFrame(step)
     }
     g = null
-    if (pts.size) start() // a finger is still down: carry on dragging with it
+    if (pts.size) start()
   }
   svg.addEventListener('pointerup', lift)
   svg.addEventListener('pointercancel', lift)
@@ -2251,7 +2250,7 @@ $('#mvPng').onclick = async () => {
 $('#mvMd').onclick = () => { download(new Blob([mapOutline(mv.map)], { type: 'text/markdown' }), fileName(mv.map.title) + '.md'); toast('outline saved to your Downloads') }
 $('#mvNoteBtn').onclick = () => { const m = mv.map; closeMap(); saveNote({ title: `${m.title} (mind map)`, markdown: mapOutline(m, { h1: false }), chat: m.chat }) }
 
-// ---------------------------------------------------------------- are you sure? in lilith's own dialog, not the browser's grey box
+// ---------------------------------------------------------------- are you sure?
 function confirmIt(title, { help = '', yes = 'delete', danger = true } = {}) {
   const d = $('#yesDlg')
   $('#yesTitle').textContent = title
@@ -2261,7 +2260,7 @@ function confirmIt(title, { help = '', yes = 'delete', danger = true } = {}) {
   d.showModal(); $('#yesOk').focus()
   return new Promise(res => d.addEventListener('close', () => res(d.returnValue === 'yes'), { once: true }))
 }
-$('#yesDlg').addEventListener('click', e => { if (e.target === $('#yesDlg')) $('#yesDlg').close('no') }) // a tap outside is a no
+$('#yesDlg').addEventListener('click', e => { if (e.target === $('#yesDlg')) $('#yesDlg').close('no') })
 
 // ---------------------------------------------------------------- a text box in a dialog (the standalone app has no prompt())
 function askText(title, { help = '', value = '' } = {}) {

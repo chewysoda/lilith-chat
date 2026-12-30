@@ -344,7 +344,7 @@ async function chatOllama({ model, messages, signal, emit, system, web, question
     for (const url of [...new Set(question.match(/\bhttps?:\/\/[^\s<>"'`)\]]+/g) || [])].slice(0, 3)) pre.push({ function: { name: 'fetch_url', arguments: { url: url.replace(/[.,;:!?]+$/, '') } } })
     if (pre.length) await exec(pre)
   }
-  let answer = '', stats = null
+  let answer, stats = null
   for (let round = 0; ; round++) {
     let r
     try { r = await streamRound({ model, convo, tools: tools && round < 8, signal, emit, think: c.includes('thinking') ? settings.think : null }) }
@@ -463,7 +463,7 @@ async function streamRound({ model, convo, tools, signal, emit, think }) {
   }
   for (const c of llamaCalls) {
     if (!c?.name) continue
-    let args = {}
+    let args
     try { args = c.args ? JSON.parse(c.args) : {} } catch { args = { query: c.args } }
     toolCalls.push({ function: { name: c.name, arguments: args } })
   }

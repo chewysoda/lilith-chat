@@ -38,7 +38,6 @@ function port() {
   return ready
 }
 
-// passes one call through: { status, body } with body already a JSON string
 export async function jargon(method, name, search = '', body = undefined) {
   const base = `http://127.0.0.1:${await port()}`
   const r = await fetch(`${base}/api/${name}${search}`, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body })

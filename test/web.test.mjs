@@ -1,6 +1,6 @@
-// the search and page-reading helpers in desktop/web.mjs: ranking, passages, cleaning pages, blocking private addresses
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { terms, stem, chunk, htmlToText, rerank, coverage, queryTerms, pageLinks, privateHost, hostPath, onSites } from '../desktop/web.mjs'
 
 test('stem makes plurals and -ing forms match', () => {
@@ -9,12 +9,12 @@ test('stem makes plurals and -ing forms match', () => {
   assert.equal(stem('running'), 'run')
   assert.equal(stem('studies'), 'study')
   assert.equal(stem('class'), 'class') // "ss" isn't a plural
-  assert.equal(stem('f1'), 'f1') // words with digits are left alone
+  assert.equal(stem('f1'), 'f1')
 })
 
 test('terms drops filler words and stems the rest', () => {
   assert.deepEqual(terms('What is the price of the iPhones?'), ['pric', 'iphon'])
-  assert.deepEqual(terms('prices'), terms('price')) // a question and a page that word it differently still match
+  assert.deepEqual(terms('prices'), terms('price'))
   assert.deepEqual(terms(''), [])
 })
 
@@ -91,4 +91,12 @@ test('hostPath and onSites match a site and its subdomains, with an optional pat
   assert.ok(onSites('https://docs.python.org/3/library', ['docs.python.org/3']))
   assert.ok(!onSites('https://docs.python.org/2/library', ['docs.python.org/3']))
   assert.ok(!onSites('https://notpython.org/', ['python.org']))
+})
+
+test('the terminal app and the desktop app share one address check', async () => {
+  const { privateHost: shared } = await import('../webcore.mjs')
+  assert.equal(privateHost, shared)
+  const terminal = readFileSync(new URL('../app.mjs', import.meta.url), 'utf8')
+  assert.match(terminal, /import \{[^}]*\bprivateHost\b[^}]*\} from '\.\/webcore\.mjs'/)
+  assert.doesNotMatch(terminal, /function privateHost\b/)
 })

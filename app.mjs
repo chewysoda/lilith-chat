@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { StringDecoder } from 'node:string_decoder'
 import { herFrame, tickHer, glitch as herGlitch, scaleFrame, HW, HH } from './her.mjs'
 import { quip, greet, slowMarks, elapsed } from './quips.mjs'
+import { UA, htmlToText, stripTags, bingTarget, AD_HOSTS, queryTerms, uncloak, privateHost, hostPath } from './webcore.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const { PALETTE, TONE, TONE_DIM, SPRITES } = JSON.parse(readFileSync(join(HERE, 'sprites.json'), 'utf8'))
@@ -866,14 +867,6 @@ function claudePrompt(text, files, past) {
 }
 
 // ---------------------------------------------------------------- internet tools
-// The model asks for these through Ollama tool calling; the app runs them and hands back the text.
-// Search: SearXNG (local, no ads, no key) > Brave API > Ollama web search > Bing.
-// Reading: pages are cleaned of ads and page furniture, split into chunks, and only the chunks
-// relevant to the question go to the model (BM25 ranking: retrieval-augmented generation over the web).
-const UA = {
-  'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36',
-  'accept-language': 'en-US,en;q=0.9',
-}
 const WEB_KEY = process.env.OLLAMA_API_KEY // Ollama's web search API
 const BRAVE_KEY = process.env.BRAVE_API_KEY // Brave Search API (free tier)
 const AUTO_READ = 4 // top results read automatically after each search
@@ -929,58 +922,6 @@ function webPrompt() {
     '- Say how current the information is (the date on the source) when it matters.\n' +
     '- If the passages do not actually answer the question, do not guess: search again with different, more specific words, or read the most promising result with fetch_url.\n' +
     '- Keep it tight: no filler, no repeating the question, no generic advice to check elsewhere unless the sources really conflict.'
-}
-
-// ---- html to clean text
-const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'", mdash: '—', ndash: '–', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', middot: '·', copy: '©', reg: '®', trade: '™', rupee: '₹', euro: '€', pound: '£' }
-const decode = s => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z0-9]+);/gi, (m, e) => {
-  if (e[0] === '#') { const n = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m }
-  return ENT[e.toLowerCase()] ?? m
-})
-const stripTags = s => decode(s.replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim()
-// class/id/role words that mark ads, banners and page furniture rather than content
-const JUNK = /(^|[\s_-])(ads?|advert\w*|sponsor\w*|promo\w*|banner|cookie\w*|consent|gdpr|newsletter|subscribe|signup|related|recommend\w*|share|sharing|social|comments?|popup|modal|outbrain|taboola|breadcrumbs?|sidebar|menu|navbar|nav|footer|toolbar|paywall|disclaimer|skip-link|sr-only|visually-hidden)($|[\s_-])/i
-function dropJunk(html) {
-  // remove whole elements whose class, id or role looks like junk, keeping tags balanced
-  const open = /<(div|section|aside|ul|ol|span|p|figure|table|form|dialog)\b([^>]*)>/gi
-  let out = '', last = 0, m
-  while ((m = open.exec(html))) {
-    const attrs = m[2]
-    const words = [...attrs.matchAll(/\b(?:class|id|role|data-testid)\s*=\s*["']([^"']*)["']/gi)].map(x => x[1]).join(' ')
-    const role = /\brole\s*=\s*["'](navigation|banner|complementary|contentinfo|dialog|alert)["']/i.test(attrs)
-    const hidden = /\baria-hidden\s*=\s*["']true["']|\shidden(\s|$|=)|display\s*:\s*none/i.test(attrs)
-    if (!(role || hidden || (words && JUNK.test(words)))) continue
-    const tag = m[1].toLowerCase()
-    const re = new RegExp(`<(/?)${tag}\\b[^>]*>`, 'gi')
-    re.lastIndex = m.index + m[0].length
-    let depth = 1, end = -1, x
-    while ((x = re.exec(html))) {
-      if (x[1]) { if (--depth === 0) { end = x.index + x[0].length; break } } else depth++
-    }
-    if (end < 0) continue // unbalanced: leave it
-    out += html.slice(last, m.index) + ' '
-    last = end
-    open.lastIndex = end
-  }
-  return out + html.slice(last)
-}
-function htmlToText(html) {
-  const title = stripTags(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] || '')
-  let body = html.replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<(script|style|noscript|svg|head|nav|footer|header|form|iframe|template|aside|button|select|dialog|picture|video|audio|canvas)\b[\s\S]*?<\/\1>/gi, ' ')
-  body = dropJunk(body)
-  body = /<main\b[\s\S]*?<\/main>/i.exec(body)?.[0] || /<article\b[\s\S]*?<\/article>/i.exec(body)?.[0] || body
-  body = body
-    .replace(/<li[^>]*>/gi, '\n• ')
-    .replace(/<h[1-6][^>]*>/gi, '\n\n## ')
-    .replace(/<t[dh][^>]*>/gi, ' | ')
-    .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section|\/article|\/pre|\/blockquote|\/table)[^>]*>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
-  const lines = decode(body).replace(/[ \t\f\v\u00a0]+/g, ' ').split('\n').map(l => l.trim())
-    // leftover furniture lines: "Advertisement", "Share", "Accept cookies"…
-    .filter(l => l && !/^(advertisement|sponsored|ad|share|tweet|print|email|menu|close|skip to (main )?content|read more|loading…?|subscribe|sign in|log in|accept( all)?( cookies)?)$/i.test(l))
-  const text = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim()
-  return { title, text }
 }
 
 // ---- RAG: split a page into passages and keep the ones that match the question
@@ -1071,12 +1012,6 @@ function startDocker(base) {
   } catch {}
 }
 const ENGINE_NAME = { searxng: 'searxng', brave: 'brave', ollama: 'ollama search', bing: 'bing' }
-function bingTarget(href) {
-  href = decode(href)
-  const m = /[?&]u=a1([^&]+)/.exec(href)
-  if (!m) return href
-  try { return Buffer.from(m[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8') } catch { return href }
-}
 async function searchEngine(query, signal) {
   if (engine === 'searxng') {
     const res = await fetch(`${cfg.searxng}/search?q=${encodeURIComponent(query)}&format=json&language=en&safesearch=0`, { signal })
@@ -1118,15 +1053,6 @@ async function searchEngine(query, signal) {
   if (!out.length && /captcha|unusual traffic/i.test(html)) throw new Error('the search engine asked for a captcha; try again in a bit')
   return out
 }
-// ad and tracking hosts never worth reading
-const AD_HOSTS = /(^|\.)(doubleclick\.net|googlesyndication\.com|googleadservices\.com|amazon-adsystem\.com|taboola\.com|outbrain\.com|adnxs\.com|criteo\.com)$/i
-// words that say nothing about what a page is about
-const RANK_STOP = new Set(('a an the and or of in on at to for from by with is are was were be been being what which who whom whose when where why how ' +
-  'does do did can could should would will it its this that these those latest current currently today now new newest recent recently ' +
-  'me my i you your vs versus about please tell find show give get best top good some any there their than then just also last next ' +
-  'won win this year week month').split(' '))
-const queryTerms = q => [...new Set((q.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}.+#-]*/gu) || [])
-  .map(w => w.replace(/[.-]+$/, '')).filter(w => w.length > 1 && !RANK_STOP.has(w)))]
 // order results by how well they match the question. Search engines (Bing especially) pad long questions with
 // news front pages that match one word like "latest", so: words in the title, snippet and address count, results
 // several engines agree on count extra, the engine's own order counts a little, and bare homepages lose points.
@@ -1156,23 +1082,6 @@ function rerank(results, query) {
     return { r, score }
   }).sort((a, b) => b.score - a.score).map(x => x.r)
 }
-// a cloaked Brave link opens a small Brave page with the real address inside
-async function uncloak(r, signal) {
-  if (!r.cloaked) return r
-  try {
-    const res = await fetch(r.url, { headers: UA, signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) })
-    if (res.url && !/(^|\.)brave\.com$/.test(new URL(res.url).hostname)) return { ...r, url: res.url, cloaked: false }
-    const html = (await res.text()).slice(0, 300_000)
-    for (const m of html.matchAll(/https?:\/\/[^"'\s<>\\]+/g)) {
-      const url = decode(m[0])
-      try {
-        const h = new URL(url).hostname
-        if (h.includes('.') && !/(^|\.)(brave\.com|w3\.org|bravesoftware\.com)$/.test(h)) return { ...r, url, cloaked: false }
-      } catch {}
-    }
-  } catch (e) { if (signal.aborted) throw e }
-  return null
-}
 async function webSearch(query, signal) {
   const raw = (await searchEngine(query, signal)).filter(r => {
     if (!r.url || !/^https?:/.test(r.url)) return r.title === 'Instant answer' && r.snippet
@@ -1195,11 +1104,6 @@ async function webSearch(query, signal) {
 }
 
 // ---- reading pages
-function privateHost(host) {
-  host = host.replace(/^\[|\]$/g, '').toLowerCase()
-  return host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host === '0.0.0.0' || host === '::1' ||
-    /^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) || /^169\.254\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) || /^f[cd]/.test(host) && host.includes(':')
-}
 const pageCache = new Map() // url -> {title, text, url}, for this session
 async function fetchPage(url, signal) {
   let u
@@ -1225,7 +1129,6 @@ async function fetchPage(url, signal) {
   pageCache.set(u.href, page)
   return page
 }
-const hostPath = url => { try { const u = new URL(url); return (u.hostname.replace(/^www\./, '') + u.pathname).replace(/\/$/, '') } catch { return url } }
 async function runTool(tc, step, signal, g = gen) {
   const name = tc.function?.name
   let args = tc.function?.arguments || {}
@@ -1699,7 +1602,7 @@ async function streamRound(convo, tools, msg) {
   }
   for (const c of llamaCalls) {
     if (!c?.name) continue
-    let args = {}
+    let args
     try { args = c.args ? JSON.parse(c.args) : {} } catch { args = { query: c.args } }
     toolCalls.push({ function: { name: c.name, arguments: args } })
   }

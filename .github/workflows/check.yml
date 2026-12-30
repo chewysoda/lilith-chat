@@ -1,4 +1,3 @@
-# every push and pull request: lint, a syntax check of every script, and the tests (npm run check does the same locally)
 name: check
 on:
   push:

@@ -1,4 +1,3 @@
-// the translate tab's bridge, against a stand-in for the Python service
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -16,6 +15,6 @@ test('a missing translator gives a readable error, every time', async () => {
 })
 
 test('the phone can load the page but never reach the translator', () => {
-  for (const f of ['/translate.js', '/translate.css']) assert.ok(allowed('GET', f), f) // app.js imports them
+  for (const f of ['/translate.js', '/translate.css']) assert.ok(allowed('GET', f), f)
   for (const [m, n] of [['GET', 'status'], ['GET', 'history'], ['POST', 'translate'], ['POST', 'entry/save'], ['POST', 'eval/start']]) assert.ok(!allowed(m, '/api/jargon/' + n), n)
 })

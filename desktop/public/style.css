@@ -426,7 +426,6 @@ button:disabled { opacity: .45; cursor: default; }
 #mvSvgEl .knob { cursor: pointer; }
 #mvSvgEl .knob circle { transition: filter .15s; }
 #mvSvgEl .knob:hover circle { filter: brightness(1.5); }
-/* boxes that just unfolded drift in from their parent */
 #mvSvgEl .enter { animation: mvIn .38s cubic-bezier(.16,1,.3,1) both; }
 @keyframes mvIn { from { opacity: 0; transform: translateX(-14px); } }
 #mvNote { position: absolute; left: 24px; bottom: 24px; max-width: 460px; padding: 14px 18px; background: var(--panel); border: 1px solid var(--faint); border-radius: 14px; box-shadow: 0 24px 50px -20px #000; font-size: 14px; animation: pop .22s var(--ease); }
