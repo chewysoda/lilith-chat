@@ -113,7 +113,7 @@ async function embed(texts, kind = 'doc') {
   } catch { embedPick.at = 0; return null } // try finding a model again next time
   return out
 }
-const library = createLibrary(DATA, { embed })
+const library = createLibrary(DATA, { embed, embedModel })
 // blocked sites as the user typed them ("pinterest.com, https://www.quora.com/") -> ["pinterest.com", "quora.com"]
 const cleanSites = v => [...new Set((Array.isArray(v) ? v : String(v || '').split(/[\s,;]+/)).map(s => String(s).trim().toLowerCase()
   .replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[/?#].*$/, m => m.startsWith('/') ? m.replace(/[?#].*$/, '').replace(/\/+$/, '') : ''))

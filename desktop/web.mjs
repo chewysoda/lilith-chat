@@ -124,27 +124,31 @@ function bm25(docs, query, raw = []) {
   })
 }
 const cosine = (a, b) => { let d = 0, x = 0, y = 0; for (let i = 0; i < a.length; i++) { d += a[i] * b[i]; x += a[i] * a[i]; y += b[i] * b[i] } return d / (Math.sqrt(x * y) || 1) }
-// rank passages ({ text, toks?, vec? }) for a query: BM25, then, with an embedding model, the leading candidates
-// are re-ordered by meaning as well (reciprocal rank fusion), so a passage that says it in other words still wins.
+// how much meaning counts against shared words. Ranks alone (reciprocal rank fusion) let a mediocre match on both beat a
+// perfect match on one.
+const MEANING = 0.7
+// rank passages ({ text, toks?, vec? }) for a query: BM25 and, with an embedding model, meaning. Every passage with a
+// saved vector is compared by meaning; of the rest only the best BM25 matches get embedded, since embedding is slow.
 // Returns [{ k, score, sim }] best first (k = index into passages).
 async function rankPassages(passages, query, { pool = 48 } = {}) {
   for (const p of passages) p.toks ||= terms(p.text)
   const scores = bm25(passages.map(p => p.toks), query, passages.map(p => p.text))
   let order = passages.map((_, k) => ({ k, score: scores[k], sim: null })).sort((a, b) => b.score - a.score)
   if (!cfg.embed || W().embed === 'off' || passages.length < 2) return order
-  const cand = order.slice(0, pool)
   try {
-    const need = cand.filter(c => !passages[c.k].vec)
     const qv = (await cfg.embed([query], 'query'))?.[0]
+    if (!qv) return order
+    const comparable = c => passages[c.k].vec?.length === qv.length
+    const need = order.slice(0, pool).filter(c => !comparable(c))
     const vecs = need.length ? await cfg.embed(need.map(c => passages[c.k].text), 'doc') : []
-    if (!qv || !vecs) return order
+    if (!vecs) return order
     need.forEach((c, i) => { passages[c.k].vec = vecs[i] })
-    for (const c of cand) c.sim = passages[c.k].vec ? cosine(qv, passages[c.k].vec) : 0
-    const bySim = [...cand].sort((a, b) => b.sim - a.sim)
-    const rrf = new Map(cand.map((c, i) => [c.k, 1 / (60 + i)]))
-    bySim.forEach((c, i) => rrf.set(c.k, rrf.get(c.k) + 1 / (60 + i)))
-    cand.sort((a, b) => rrf.get(b.k) - rrf.get(a.k))
-    order = [...cand, ...order.slice(pool)]
+    const compared = order.filter(comparable)
+    for (const c of compared) c.sim = cosine(qv, passages[c.k].vec)
+    const top = order[0].score || 1
+    const [low, high] = compared.reduce(([l, h], c) => [Math.min(l, c.sim), Math.max(h, c.sim)], [Infinity, -Infinity])
+    const blend = c => (1 - MEANING) * c.score / top + (c.sim !== null && high > low ? MEANING * (c.sim - low) / (high - low) : 0)
+    order = order.map(c => ({ c, b: blend(c) })).sort((x, y) => y.b - x.b).map(x => x.c)
   } catch {}
   return order
 }
@@ -169,7 +173,7 @@ async function retrieve(pages, query, budget, { fallback = true, minRel = 0.15, 
     return true
   }
   // passages far weaker than the best one only match a stray word: leave them out rather than fill the room
-  const top = order[0]?.score || 0
+  const top = order.reduce((a, o) => Math.max(a, o.score), 0)
   const useful = order.filter(o => (o.score > 0 && o.score >= top * minRel) || (o.sim ?? 0) > 0.5)
   for (const o of useful) if (!best.has(parts[o.k].pi)) best.set(parts[o.k].pi, o)
   useful.slice(0, 3).forEach(o => { // the best hits, each with the passage after it (often the rest of the answer)
@@ -190,7 +194,9 @@ async function retrieve(pages, query, budget, { fallback = true, minRel = 0.15, 
     return { page, score: b?.score || 0, sim: b?.sim ?? null, text: mine.map((k, j) => (j && parts[k].i !== parts[mine[j - 1]].i + 1 ? '[…]\n' : '') + parts[k].text).join('\n') }
   }).filter(x => x.text)
   // web pages stay in search order (it already weighs official sources); the library has no order of its own
-  return bestFirst ? out.sort((a, b) => (b.sim ?? 0) + b.score - (a.sim ?? 0) - a.score) : out
+  if (!bestFirst) return out
+  const rank = new Map([...best.keys()].map((pi, i) => [pages[pi], i]))
+  return out.sort((a, b) => (rank.get(a.page) ?? Infinity) - (rank.get(b.page) ?? Infinity))
 }
 // the passages of one page's `text` most relevant to `query`, within `budget` characters
 async function relevant(text, query, budget) {

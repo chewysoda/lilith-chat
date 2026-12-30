@@ -33,7 +33,7 @@ export function parseLinks(text) {
 const keyOf = url => { try { const u = new URL(url); return hostPath(url).toLowerCase() + u.search } catch { return url } }
 const guessKind = url => { try { const u = new URL(url); return u.pathname.replace(/\/+$/, '') === '' && !u.search ? 'site' : 'page' } catch { return 'page' } }
 
-export function createLibrary(DATA, { embed = async () => null } = {}) {
+export function createLibrary(DATA, { embed = async () => null, embedModel = async () => null } = {}) {
   const FILE = join(DATA, 'library.json')
   let entries = []
   try { entries = JSON.parse(readFileSync(FILE, 'utf8')).entries || [] } catch {}
@@ -53,7 +53,10 @@ export function createLibrary(DATA, { embed = async () => null } = {}) {
     const chunks = chunk(page.text)
     if (!chunks.length) throw new Error('no text on the page')
     const doc = { url: page.url, title: page.title || hostPath(page.url), chunks, chars: page.text.length }
-    try { const v = await embed(chunks, 'doc'); if (v?.length === chunks.length) doc.vecs = v.map(x => x.map(n => Math.round(n * 1e4) / 1e4)) } catch {}
+    try {
+      const vecModel = await embedModel(), v = await embed(chunks, 'doc')
+      if (v?.length === chunks.length) { doc.vecs = v.map(x => x.map(n => Math.round(n * 1e4) / 1e4)); doc.vecModel = vecModel }
+    } catch {}
     return { doc, links: page.links || [] }
   }
   function run(e, fn) {
@@ -138,7 +141,9 @@ export function createLibrary(DATA, { embed = async () => null } = {}) {
     // the best saved passages for a query, within budget characters. strict (automatic use on every question): only
     // passages that clearly match, so unrelated questions don't get padded with the user's saved pages.
     async search(query, budget, { strict = false } = {}) {
-      const docs = entries.filter(e => e.on !== false).flatMap(e => e.docs || []).map(d => ({ ...d, toks: toksOf(d) }))
+      const model = await embedModel()
+      // vectors from different models can't be compared, even when they are the same size
+      const docs = entries.filter(e => e.on !== false).flatMap(e => e.docs || []).map(d => ({ ...d, toks: toksOf(d), vecs: model && d.vecModel === model ? d.vecs : undefined }))
       if (!docs.length) return { text: '', hits: [] }
       let found = await retrieve(docs, query, budget, { fallback: false, minRel: 0.3, bestFirst: true })
       if (strict) {
