@@ -14,7 +14,6 @@ const mySites = () => cfg.library?.sites() || []
 const note = () => {}
 const SNAPSHOT = false
 const kfmt = n => (n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n))
-const oneLine = s => String(s).replace(/\s+/g, ' ').trim()
 async function errorText(res) {
   const txt = await res.text().catch(() => '')
   try { return JSON.parse(txt).error || txt } catch { return txt || `HTTP ${res.status}` }
@@ -22,10 +21,7 @@ async function errorText(res) {
 import { existsSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
-const UA = {
-  'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36',
-  'accept-language': 'en-US,en;q=0.9',
-}
+import { fetchPublic, UA, decode, stripTags, htmlToText, bingTarget, AD_HOSTS, queryTerms, uncloak, privateHost, hostPath } from '../webcore.mjs'
 const WEB_KEY = process.env.OLLAMA_API_KEY // Ollama's web search API
 const BRAVE_KEY = process.env.BRAVE_API_KEY // Brave Search API (free tier)
 // how much page text the model gets, scaled to its context window (about 4 characters a token).
@@ -61,56 +57,6 @@ function sitesNote(own = true) {
 }
 
 // ---- html to clean text
-const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'", mdash: '—', ndash: '–', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', middot: '·', copy: '©', reg: '®', trade: '™', rupee: '₹', euro: '€', pound: '£' }
-const decode = s => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z0-9]+);/gi, (m, e) => {
-  if (e[0] === '#') { const n = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m }
-  return ENT[e.toLowerCase()] ?? m
-})
-const stripTags = s => decode(s.replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim()
-// class/id/role words that mark ads, banners and page furniture rather than content
-const JUNK = /(^|[\s_-])(ads?|advert\w*|sponsor\w*|promo\w*|banner|cookie\w*|consent|gdpr|newsletter|subscribe|signup|related|recommend\w*|share|sharing|social|comments?|popup|modal|outbrain|taboola|breadcrumbs?|sidebar|menu|navbar|nav|footer|toolbar|paywall|disclaimer|skip-link|sr-only|visually-hidden)($|[\s_-])/i
-function dropJunk(html) {
-  // remove whole elements whose class, id or role looks like junk, keeping tags balanced
-  const open = /<(div|section|aside|ul|ol|span|p|figure|table|form|dialog)\b([^>]*)>/gi
-  let out = '', last = 0, m
-  while ((m = open.exec(html))) {
-    const attrs = m[2]
-    const words = [...attrs.matchAll(/\b(?:class|id|role|data-testid)\s*=\s*["']([^"']*)["']/gi)].map(x => x[1]).join(' ')
-    const role = /\brole\s*=\s*["'](navigation|banner|complementary|contentinfo|dialog|alert)["']/i.test(attrs)
-    const hidden = /\baria-hidden\s*=\s*["']true["']|\shidden(\s|$|=)|display\s*:\s*none/i.test(attrs)
-    if (!(role || hidden || (words && JUNK.test(words)))) continue
-    const tag = m[1].toLowerCase()
-    const re = new RegExp(`<(/?)${tag}\\b[^>]*>`, 'gi')
-    re.lastIndex = m.index + m[0].length
-    let depth = 1, end = -1, x
-    while ((x = re.exec(html))) {
-      if (x[1]) { if (--depth === 0) { end = x.index + x[0].length; break } } else depth++
-    }
-    if (end < 0) continue // unbalanced: leave it
-    out += html.slice(last, m.index) + ' '
-    last = end
-    open.lastIndex = end
-  }
-  return out + html.slice(last)
-}
-function htmlToText(html) {
-  const title = stripTags(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] || '')
-  let body = html.replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<(script|style|noscript|svg|head|nav|footer|header|form|iframe|template|aside|button|select|dialog|picture|video|audio|canvas)\b[\s\S]*?<\/\1>/gi, ' ')
-  body = dropJunk(body)
-  body = /<main\b[\s\S]*?<\/main>/i.exec(body)?.[0] || /<article\b[\s\S]*?<\/article>/i.exec(body)?.[0] || body
-  body = body
-    .replace(/<li[^>]*>/gi, '\n• ')
-    .replace(/<h[1-6][^>]*>/gi, '\n\n## ')
-    .replace(/<t[dh][^>]*>/gi, ' | ')
-    .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section|\/article|\/pre|\/blockquote|\/table)[^>]*>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
-  const lines = decode(body).replace(/[ \t\f\v ]+/g, ' ').split('\n').map(l => l.trim())
-    // leftover furniture lines: "Advertisement", "Share", "Accept cookies"…
-    .filter(l => l && !/^(##)?[\s•|·–-]*$/.test(l) &&!/^(advertisement|sponsored|ad|share|tweet|print|email|menu|close|skip to (main )?content|read more|loading…?|subscribe|sign in|log in|accept( all)?( cookies)?)$/i.test(l))
-  const text = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim()
-  return { title, text }
-}
 
 // ---- RAG: split pages into passages, rank them against the question, keep the best that fit
 const STOP = new Set('a an and are as at be by for from has have how i in is it its of on or that the this to was what when where which who why will with you your me my do does did can could should would about into than then them they there these those our we us not no yes if but so just also any all some more most very get got make one two'.split(' '))
@@ -121,11 +67,13 @@ function stem(w) {
   for (const suf of ['ingly', 'edly', 'ing', 'ed', 'ly', 'es', 's']) {
     if (w.endsWith(suf) && w.length - suf.length >= 3 && !(suf === 's' && /(ss|us|is)$/.test(w))) {
       const r = w.slice(0, -suf.length)
-      return /(.)\1$/.test(r) && !/(ll|ss|ff|zz)$/.test(r) ? r.slice(0, -1) : r // running -> runn -> run
+      return dropE(/(.)\1$/.test(r) && !/(ll|ss|ff|zz)$/.test(r) ? r.slice(0, -1) : r) // running -> runn -> run
     }
   }
-  return w
+  return dropE(w)
 }
+// "prices" loses "es" (pric) while "price" keeps its e, so both drop a final e: price, prices, priced -> pric
+const dropE = w => w.length > 4 && w.endsWith('e') ? w.slice(0, -1) : w
 const words = s => (String(s).toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}.'+#-]*/gu) || []).map(w => w.replace(/[.'-]+$/, ''))
 const terms = s => words(s).filter(w => w.length > 1 && !STOP.has(w)).map(stem)
 function chunk(text, size = 600) {
@@ -258,7 +206,10 @@ async function detectEngine() {
   try {
     const r = await fetch(`${base}/search?q=test&format=json`, { signal: AbortSignal.timeout(8000) }) // slow when its own engines time out
     if (r.ok && /json/.test(r.headers.get('content-type') || '')) { engine = 'searxng'; cfg.searxng = base; return }
-  } catch {}
+  } catch (e) {
+    // a slow answer means it's up but one of its engines is stalling; only a refused connection means it's gone
+    if (engine === 'searxng' && e?.name === 'TimeoutError') return
+  }
   engine = BRAVE_KEY ? 'brave' : WEB_KEY ? 'ollama' : 'bing'
   startDocker(base)
 }
@@ -280,12 +231,6 @@ function startDocker(base) {
   } catch {}
 }
 const ENGINE_NAME = { searxng: 'searxng', brave: 'brave', ollama: 'ollama search', bing: 'bing' }
-function bingTarget(href) {
-  href = decode(href)
-  const m = /[?&]u=a1([^&]+)/.exec(href)
-  if (!m) return href
-  try { return Buffer.from(m[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8') } catch { return href }
-}
 // how recent results must be: '' (any time), day, week, month or year. Each engine spells it differently.
 const BING_FRESH = { day: 'ez1', week: 'ez2', month: 'ez3' }
 async function searchEngine(query, signal) {
@@ -330,15 +275,6 @@ async function searchEngine(query, signal) {
   if (!out.length && /captcha|unusual traffic/i.test(html)) throw new Error('the search engine asked for a captcha; try again in a bit')
   return out
 }
-// ad and tracking hosts never worth reading
-const AD_HOSTS = /(^|\.)(doubleclick\.net|googlesyndication\.com|googleadservices\.com|amazon-adsystem\.com|taboola\.com|outbrain\.com|adnxs\.com|criteo\.com)$/i
-// words that say nothing about what a page is about
-const RANK_STOP = new Set(('a an the and or of in on at to for from by with is are was were be been being what which who whom whose when where why how ' +
-  'does do did can could should would will it its this that these those latest current currently today now new newest recent recently ' +
-  'me my i you your vs versus about please tell find show give get best top good some any there their than then just also last next ' +
-  'won win this year week month').split(' '))
-const queryTerms = q => [...new Set((q.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}.+#-]*/gu) || [])
-  .map(w => w.replace(/[.\-]+$/, '')).filter(w => w.length > 1 && !RANK_STOP.has(w)))]
 // order results by how well they match the question. Search engines (Bing especially) pad long questions with
 // news front pages that match one word like "latest", so: words in the title, snippet and address count, results
 // several engines agree on count extra, the engine's own order counts a little, and bare homepages lose points.
@@ -370,23 +306,6 @@ function rerank(results, query, prefer = []) {
     if (prefer.length && !r.cloaked && covered / n >= 0.5) score += onSites(r.url, prefer) ? 4 : onSites(r.url, prefer.map(siteHost)) ? 3 : 0
     return { r, score }
   }).sort((a, b) => b.score - a.score).map(x => x.r)
-}
-// a cloaked Brave link opens a small Brave page with the real address inside
-async function uncloak(r, signal) {
-  if (!r.cloaked) return r
-  try {
-    const res = await fetch(r.url, { headers: UA, signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) })
-    if (res.url && !/(^|\.)brave\.com$/.test(new URL(res.url).hostname)) return { ...r, url: res.url, cloaked: false }
-    const html = (await res.text()).slice(0, 300_000)
-    for (const m of html.matchAll(/https?:\/\/[^"'\s<>\\]+/g)) {
-      const url = decode(m[0])
-      try {
-        const h = new URL(url).hostname
-        if (h.includes('.') && !/(^|\.)(brave\.com|w3\.org|bravesoftware\.com)$/.test(h)) return { ...r, url, cloaked: false }
-      } catch {}
-    }
-  } catch (e) { if (signal.aborted) throw e }
-  return null
 }
 // Wikipedia's own search: never captcha'd, and for studying it's usually the page you want anyway
 async function wikiSearch(query, signal) {
@@ -465,11 +384,6 @@ async function webSearch(query, signal) {
   }).slice(0, 10)
 }
 // ---- reading pages
-function privateHost(host) {
-  host = host.replace(/^\[|\]$/g, '').toLowerCase()
-  return host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host === '0.0.0.0' || host === '::1' ||
-    /^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) || /^169\.254\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) || /^f[cd]/.test(host) && host.includes(':')
-}
 // the links on a page, absolute and without #fragments (the library follows them to read a whole site)
 function pageLinks(html, base) {
   const out = new Set()
@@ -494,9 +408,8 @@ async function fetchPage(url, signal, { noCache = false } = {}) {
     if (res.ok) { const j = await res.json(); page = { title: j.title || '', text: j.content || '', url: u.href } }
   }
   if (!page) {
-    const res = await fetch(u.href, { headers: { ...UA, accept: 'text/html,application/xhtml+xml,text/plain,application/json;q=0.9,*/*;q=0.5' }, signal, redirect: 'follow' })
+    const res = await fetchPublic(u.href, { headers: { ...UA, accept: 'text/html,application/xhtml+xml,text/plain,application/json;q=0.9,*/*;q=0.5' }, signal })
     if (!res.ok) throw new Error(`HTTP ${res.status} from ${u.hostname}`)
-    if (privateHost(new URL(res.url).hostname)) throw new Error('redirected to a private address; blocked')
     const type = res.headers.get('content-type') || ''
     if (!/text|json|xml|javascript/.test(type)) throw new Error(`can't read ${type || 'this file type'} (only web pages and text)`)
     const raw = (await res.text()).slice(0, 3_000_000)
@@ -506,7 +419,6 @@ async function fetchPage(url, signal, { noCache = false } = {}) {
   pageCache.set(u.href, page)
   return page
 }
-const hostPath = url => { try { const u = new URL(url); return (u.hostname.replace(/^www\./, '') + u.pathname).replace(/\/$/, '') } catch { return url } }
 async function runTool(tc, step, signal, g = null) {
   const name = tc.function?.name
   let args = tc.function?.arguments || {}
@@ -636,4 +548,5 @@ export async function runWebTool(tc, step, signal, question = '') {
 }
 
 export { webPrompt, sitesNote, detectEngine, hostPath, fetchPage, privateHost, UA, webSearch, imageSearch, chunk, terms, retrieve, rankPassages, onSites }
+export { htmlToText, rerank, coverage, queryTerms, pageLinks, stem }
 export const engineName = () => ENGINE_NAME[engine] || engine

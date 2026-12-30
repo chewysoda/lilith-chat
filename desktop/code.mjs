@@ -41,7 +41,7 @@ function inside(root, p) {
 function walk(root) {
   const out = []
   const go = dir => {
-    let ents = []
+    let ents
     try { ents = readdirSync(dir, { withFileTypes: true }) } catch { return }
     ents.sort((a, b) => (a.isDirectory() === b.isDirectory() ? a.name.localeCompare(b.name) : a.isDirectory() ? -1 : 1))
     for (const e of ents) {
@@ -94,7 +94,7 @@ export function projectGraph(root) {
       node.lines = lines(src)
       node.defs = defsOf(f, src)
       for (const r of refsOf(f, src)) {
-        let hit = ''
+        let hit
         if (r.startsWith('py:')) {
           const mod = r.slice(3), dots = /^\.*/.exec(mod)[0].length
           const base = dots ? posix(join(dirname(rel), ...Array(Math.max(0, dots - 1)).fill('..'))) : ''

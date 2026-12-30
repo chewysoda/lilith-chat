@@ -133,7 +133,7 @@ The **code** button in the top bar points lilith at a project folder. She then b
 On the phone: the menu button opens your chats and folders (long-press a chat to drag it), the top bar scrolls sideways to the rest of the tools, and back closes whatever is open. Updates to the desktop app reach the phone without reinstalling.
 
 1. Install `Lilith.apk` from [Releases](../../releases) on the phone (or build it, below).
-2. On the PC: open lilith's **settings → your phone**, switch it on, and scan the QR code from the phone app. To use it away from home, install [Tailscale](https://tailscale.com) on the PC and the phone first; the code includes the Tailscale address.
+2. On the PC: click **connect phone** at the bottom of lilith's left panel (or open **settings → your phone**), switch it on, and scan the QR code from the phone app. To use it away from home, install [Tailscale](https://tailscale.com) on the PC and the phone first; the code includes the Tailscale address.
 3. If the phone can't connect at home, Windows' firewall is blocking the port: the settings section has a button that copies the one-line fix for an admin PowerShell.
 
 **Share to lilith:** share a screenshot, a photo, a PDF or a link from any app and pick *Ask lilith*. It opens in a new chat, ready for your question.

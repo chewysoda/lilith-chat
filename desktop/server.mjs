@@ -13,8 +13,10 @@ import { spawn } from 'node:child_process'
 import os from 'node:os'
 import { randomBytes } from 'node:crypto'
 import { TOOL_NAMES, webTools, runWebTool, webPrompt, sitesNote, detectEngine, engineName, configure as configureWeb, privateHost, UA, webSearch, imageSearch, fetchPage, WEB_DEFAULTS, LIBRARY_CHARS } from './web.mjs'
+import { fetchPublic } from '../webcore.mjs'
 import { createLibrary } from './library.mjs'
 import { remoteConfig, applyRemote, setRemote, remoteRunning, addresses, pairLink, REMOTE_PORT } from './remote.mjs'
+import { jargon, stopJargon } from './jargon.mjs'
 import { checkRoot, codeSystem, codeTools, CODE_TOOL_NAMES, runCodeTool, recentMessages, compactConvo, addHistory, summarize, projectInfo, writeNotes, clearHistory, pickFolder } from './code.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -343,7 +345,7 @@ async function chatOllama({ model, messages, signal, emit, system, web, question
     for (const url of [...new Set(question.match(/\bhttps?:\/\/[^\s<>"'`)\]]+/g) || [])].slice(0, 3)) pre.push({ function: { name: 'fetch_url', arguments: { url: url.replace(/[.,;:!?]+$/, '') } } })
     if (pre.length) await exec(pre)
   }
-  let answer = '', stats = null
+  let answer, stats = null
   for (let round = 0; ; round++) {
     let r
     try { r = await streamRound({ model, convo, tools: tools && round < 8, signal, emit, think: c.includes('thinking') ? settings.think : null }) }
@@ -370,7 +372,7 @@ async function chatCode({ model, messages, signal, emit, system, web, question, 
     compactConvo(convo, (settings.ctx || 16384) * 3)
     let r
     try { r = await streamRound({ model, convo, tools: last ? false : defs, signal, emit, think: c.includes('thinking') ? settings.think : null }) }
-    catch (e) { if (/does not support tools/i.test(e.message)) { caps.set(model, c.filter(x => x !== 'tools')); throw new Error(`${model} can't use tools, so it can't touch files. Pick another model or Claude.`) } throw e }
+    catch (e) { if (/does not support tools/i.test(e.message)) { caps.set(model, c.filter(x => x !== 'tools')); throw new Error(`${model} can't use tools, so it can't touch files. Pick another model or Claude.`, { cause: e }) } throw e }
     if (r.stats) stats = { eval_count: (stats?.eval_count || 0) + (r.stats.eval_count || 0), eval_duration: (stats?.eval_duration || 0) + (r.stats.eval_duration || 0), prompt_eval_count: r.stats.prompt_eval_count }
     full += r.content
     if (r.looped) { emit('note', { text: `${model} got stuck repeating itself, so i cut it off.` }); break }
@@ -462,7 +464,7 @@ async function streamRound({ model, convo, tools, signal, emit, think }) {
   }
   for (const c of llamaCalls) {
     if (!c?.name) continue
-    let args = {}
+    let args
     try { args = c.args ? JSON.parse(c.args) : {} } catch { args = { query: c.args } }
     toolCalls.push({ function: { name: c.name, arguments: args } })
   }
@@ -1078,7 +1080,11 @@ let clients = 0, lastSeen = Date.now()
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, ORIGIN)
   const p = url.pathname
-  // only this machine's window: refuse other sites' pages calling the api
+  // only this machine's window: refuse other sites' pages calling the api. The Host check stops DNS rebinding: a page
+  // whose domain is pointed at 127.0.0.1 sends its own Host, and browsers leave Origin off plain GETs, so the Origin
+  // check alone let such a page read your chats. (The phone port, desktop/remote.mjs, forwards as 127.0.0.1:PORT.)
+  const host = String(req.headers.host || '').toLowerCase()
+  if (host !== `127.0.0.1:${PORT}` && host !== `localhost:${PORT}`) return send(res, 403, { error: 'forbidden' })
   const origin = req.headers.origin
   if (origin && origin !== ORIGIN && origin !== `http://localhost:${PORT}`) return send(res, 403, { error: 'forbidden' })
   try {
@@ -1214,7 +1220,7 @@ const server = http.createServer(async (req, res) => {
       if (!/^https?:$/.test(u.protocol) || privateHost(u.hostname)) return send(res, 400, { error: 'bad url' })
       let hit = imgCache.get(u.href)
       if (!hit) {
-        const r = await fetch(u.href, { headers: { ...UA, accept: 'image/*' }, signal: AbortSignal.timeout(15000) })
+        const r = await fetchPublic(u.href, { headers: { ...UA, accept: 'image/*' }, signal: AbortSignal.timeout(15000) })
         const type = r.headers.get('content-type') || ''
         if (!r.ok || !/^image\//.test(type)) return send(res, 502, { error: 'not an image' })
         const buf = Buffer.from(await r.arrayBuffer())
@@ -1230,6 +1236,12 @@ const server = http.createServer(async (req, res) => {
       const f = join(DATA, m[1] + '.json')
       if (req.method === 'GET') return send(res, 200, readJson(f, m[1] === 'stats' || m[1] === 'folders' ? {} : []))
       if (req.method === 'PUT') { writeFileSync(f, JSON.stringify(await json(req))); return send(res, 200, { ok: true }) }
+    }
+    if ((m = /^\/api\/jargon\/([a-z]+(?:\/[a-z]+)?)$/.exec(p)) && (req.method === 'GET' || req.method === 'POST')) {
+      const body = req.method === 'POST' ? JSON.stringify(await json(req)) : undefined
+      if (/^(translate|correct|reverse|eval\/start)$/.test(m[1])) stopLlama() // one GPU: make room
+      const r = await jargon(req.method, m[1], url.search, body)
+      res.writeHead(r.status, { 'content-type': MIME['.json'] }); return res.end(r.body)
     }
     if (p === '/api/pdf' && req.method === 'POST') {
       const b = await json(req)
@@ -1317,8 +1329,10 @@ export function start({ open = OPEN, quitWhenClosed = OPEN } = {}) {
       fail(new Error(`port ${PORT} is taken by something else. Set LILITH_PORT to use another.`))
     })
     server.listen(PORT, HOST, () => {
-      detectEngine().catch(() => {})
-      setInterval(() => detectEngine().catch(() => {}), 60000).unref()
+      if (!process.env.LILITH_OFFLINE) { // LILITH_OFFLINE=1 (tests): don't probe search engines or start Docker
+        detectEngine().catch(() => {})
+        setInterval(() => detectEngine().catch(() => {}), 60000).unref()
+      }
       if (open) openWindow()
       applyRemote(PORT) // the phone app's port, if it's switched on (desktop/remote.mjs)
       if (quitWhenClosed) {
@@ -1330,7 +1344,7 @@ export function start({ open = OPEN, quitWhenClosed = OPEN } = {}) {
     })
   })
 }
-export function stop() { stopLlama(); try { server.close() } catch {} }
+export function stop() { stopLlama(); stopJargon(); try { server.close() } catch {} }
 export { ORIGIN, DATA }
 
 if (DIRECT) start().then(r => console.log(r.existing ? `lilith is already running at ${r.origin}` : `lilith desktop on ${r.origin}`), e => { console.error(String(e.message || e)); process.exit(1) })

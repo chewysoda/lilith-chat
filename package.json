@@ -6,7 +6,10 @@
   "type": "module",
   "devDependencies": {
     "@electron/packager": "^20.3.1",
-    "electron": "^45.5.0"
+    "@eslint/js": "^10.0.1",
+    "electron": "^45.5.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0"
   },
   "main": "desktop/electron/main.mjs",
   "scripts": {
@@ -16,6 +19,8 @@
     "web": "node desktop/server.mjs --open",
     "remote": "node desktop/remote.mjs on && node desktop/server.mjs",
     "remote:pair": "node desktop/remote.mjs pair",
-    "test": "node --test \"test/*.test.mjs\""
+    "test": "node --test \"test/*.test.mjs\"",
+    "lint": "eslint .",
+    "check": "npm run lint && npm test"
   }
 }

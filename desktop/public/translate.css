@@ -1,0 +1,54 @@
+#drawer .tabs button { flex: 1 1 auto; }
+#drawer:has([data-pane="translate"]:not([hidden])) { width: 440px; }
+#trViews { margin-bottom: 14px; }
+#trViews button { padding: 5px 9px; font-size: 12.5px; }
+#trAsk, #trForm { margin: 0; }
+#drawer textarea { display: block; width: 100%; padding: 9px 11px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--bg); outline: none; resize: vertical; line-height: 1.45; }
+#drawer textarea:focus { border-color: color-mix(in srgb, var(--accent) 50%, var(--faint)); }
+#trAsk .gen { margin-top: 8px; }
+#trFields { display: flex; flex: 1; gap: 6px; min-width: 0; }
+#trAsk .gen select { width: auto !important; flex: 1; min-width: 0; }
+#trGo { margin-left: auto; }
+#trOut { overflow-wrap: anywhere; }
+#trOut button[data-tr]:not(.icon, .seg *, .trItem > [data-tr="open"]) { padding: 6px 12px; border-radius: var(--r-sm); border: 1px solid var(--faint); background: var(--bubble); font-size: 13px; }
+#trOut button[data-tr]:not(.primary, .icon, [data-tr="open"]):hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--faint)); }
+#trOut p { margin: 6px 0; }
+.trGuess { font-size: 13px; color: var(--dim); margin-bottom: 14px; }
+.trGuess .seg { margin-top: 7px; }
+.trTerm { border-bottom: 1px solid var(--line); }
+.trTerm summary { cursor: pointer; padding: 9px 0; list-style: none; }
+.trTerm summary::-webkit-details-marker { display: none; }
+.trTerm summary b { color: var(--bright); }
+.trTerm summary span, .trTerm summary small { display: block; font-size: 13.5px; color: var(--bone); line-height: 1.45; }
+.trTerm summary small { color: var(--teal); font-size: 12.5px; }
+.trMore { padding: 0 0 12px; font-size: 13px; color: var(--dim); }
+.trMore a { color: var(--accent2); }
+.trMore code { font: 11.5px var(--mono); color: var(--mute); }
+.trMore .row, .trSwap, .trShape { display: flex; gap: 6px; margin-top: 8px; }
+.trShape { margin: 0 0 10px; }
+.trSwap select { min-width: 0; flex: 1; }
+.trWarn { color: var(--gold); font-size: 12.5px; }
+.trQ, .trPlain { color: var(--bright); }
+.trAnswer { margin-top: 10px; }
+.trAnswer input { min-width: 0; }
+.trPrompt { margin: 0; padding: 12px 13px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--codebg); font: 13px/1.55 var(--ui); white-space: pre-wrap; user-select: text; }
+.trPrompt mark { background: color-mix(in srgb, var(--gold) 24%, transparent); color: var(--bright); border-radius: 3px; }
+#trList { margin-top: 12px; }
+.trItem { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+.trItem > :first-child { flex: 1; min-width: 0; text-align: left; }
+.trItem b { display: block; font-weight: 600; }
+.trItem span b { display: inline; }
+.trItem small, .trMiss small { display: block; color: var(--mute); font-size: 12px; }
+.trMiss { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+#trForm input, #trForm textarea, #trForm select, .trProfile input { margin-top: 5px; color: var(--bone); font: 14px/1.45 var(--ui); }
+.trProfile h4 { margin: 18px 0 8px; color: var(--bright); }
+.trScores { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.trScores td, .trScores th { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: left; }
+.trScores th { color: var(--mute); font-weight: 600; }
+@media (max-width: 1100px) { #drawer:has([data-pane="translate"]:not([hidden])) { width: 380px; } }
+@media (max-width: 860px) { #drawer:has([data-pane="translate"]:not([hidden])) { width: auto; } }
+#app:has(#drawer:not([hidden])) #translateBtn { display: none; } /* the open drawer has the tab itself */
+.remote #translateBtn, .remote #drawer [data-tab="translate"] { display: none; } /* laptop only */
+.trTier { color: var(--mute); font-size: 12px; }
+.trTwin { margin: 10px 0; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--gold) 40%, var(--line)); border-radius: var(--r-sm); font-size: 13px; }
+.trTwin .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

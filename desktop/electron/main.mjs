@@ -22,7 +22,7 @@ function findHome() {
 }
 
 // its own port: never attach to a browser-mode server (`node desktop/server.mjs`) that may be running older code
-process.env.LILITH_PORT ||= '7478'
+process.env.LILITH_PORT ||= '7479' // 7478 is the phone's remote port (desktop/remote.mjs)
 if (process.env.LILITH_PROFILE) app.setPath('userData', process.env.LILITH_PROFILE) // tests: a separate profile and instance lock
 app.setAppUserModelId('lilith.desktop')
 if (!app.requestSingleInstanceLock()) app.quit()

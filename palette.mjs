@@ -13,7 +13,6 @@ const W = 64
 const rgb = (c, k) => `\x1b[${k};2;${c >> 16 & 255};${c >> 8 & 255};${c & 255}m`
 const paint = (s, fg, bg, at = '') => `${at}${fg != null ? rgb(fg, 38) : ''}${bg != null ? rgb(bg, 48) : ''}${s}\x1b[0m`
 const hex = c => '#' + c.toString(16).padStart(6, '0')
-const vis = s => [...s.replace(/\x1b\[[0-9;]*m/g, '')].length
 // one full-width row on a background, built from [text, fg, bg?, attrs?] pieces
 const row = (bg, ...parts) => {
   let out = '', w = 0
