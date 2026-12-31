@@ -25,7 +25,7 @@ function findHome() {
 process.env.LILITH_PORT ||= '7479' // 7478 is the phone's remote port (desktop/remote.mjs)
 if (process.env.LILITH_PROFILE) app.setPath('userData', process.env.LILITH_PROFILE) // tests: a separate profile and instance lock
 app.setAppUserModelId('lilith.desktop')
-if (!app.requestSingleInstanceLock()) app.quit()
+if (!app.requestSingleInstanceLock()) app.exit(0) // quit() would let the rest of this file start a second server first
 
 let win = null, srv = null, origin = ''
 const HOME = findHome()

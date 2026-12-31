@@ -121,3 +121,16 @@ test('the phone port passes token-holding requests through to the server', async
 test('the window itself (localhost or 127.0.0.1) is let through', async () => {
   for (const host of [`127.0.0.1:${PORT}`, `localhost:${PORT}`]) assert.equal((await req('GET', '/api/ping', { headers: { host } })).status, 200, host)
 })
+
+test('settings: good values are saved, bad ones are refused and change nothing', async () => {
+  const save = body => req('POST', '/api/settings', { body })
+  assert.equal(json(await save({ ctx: 8192, temperature: null, webcfg: { depth: 'deep', blocked: 'a.com b.com' } })).ctx, 8192)
+  for (const bad of [{ ctx: 'lots' }, { web: 'sometimes' }, { study: 'biology' }, { webcfg: { depth: 7 } }, { pomodoro: null }, { sass: false, ctx: -1 }]) {
+    const r = await save(bad)
+    assert.equal(r.status, 400, JSON.stringify(bad))
+    assert.match(json(r).error, /bad value for/)
+  }
+  const now = json(await save({ constructor: 1, nonsense: 2 }))
+  assert.equal(now.ctx, 8192); assert.equal(now.webcfg.depth, 'deep'); assert.deepEqual(now.webcfg.blocked, ['a.com', 'b.com'])
+  assert.ok(!Object.hasOwn(now, 'nonsense') && !Object.hasOwn(now, 'constructor'))
+})

@@ -725,7 +725,7 @@ $('#settings').addEventListener('close', () => {
   const t = $('#sThink').value
   saveSettings({
     sass: $('#sSass').checked, web: $('#sWeb').value, think: t === 'on' ? true : t === 'off' ? false : null, showThinking: $('#sShowThink').checked,
-    ctx: +$('#sCtx').value, temperature: $('#sTemp').value === '' ? null : +$('#sTemp').value, system: $('#sSystem').value.trim(),
+    ctx: +$('#sCtx').value || S.settings.ctx, temperature: $('#sTemp').value === '' ? null : +$('#sTemp').value, system: $('#sSystem').value.trim(),
     pomodoro: { work: Math.max(1, +$('#sWork').value || 25), rest: Math.max(1, +$('#sRest').value || 5) },
     webcfg: { ...(S.settings.webcfg || {}), depth: $('#sDepth').value, fresh: $('#sFresh').value, siteMode: $('#sSiteMode').value,
       blocked: $('#sBlocked').value, library: $('#sLibrary').checked, embed: $('#sEmbed').checked ? 'auto' : 'off' },
@@ -2349,7 +2349,7 @@ async function runSearch() {
 }
 function markTerms(html, q) {
   const ws = (q.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}'+#.-]*/gu) || []).filter(w => w.length > 1).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  return ws.length ? html.replace(new RegExp(`(${ws.join('|')})(?![^<]*>)`, 'gi'), '<mark>$1</mark>') : html
+  return ws.length ? html.replace(new RegExp(`<[^>]*>|&#?\\w+;|(${ws.join('|')})`, 'gi'), (m, term) => term ? `<mark>${term}</mark>` : m) : html
 }
 const LOCAL_KIND = { chat: 'chat', note: 'note', card: 'flashcard', map: 'mind map' }
 function drawResults() {
