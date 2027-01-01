@@ -134,3 +134,27 @@ test('settings: good values are saved, bad ones are refused and change nothing',
   assert.equal(now.ctx, 8192); assert.equal(now.webcfg.depth, 'deep'); assert.deepEqual(now.webcfg.blocked, ['a.com', 'b.com'])
   assert.ok(!Object.hasOwn(now, 'nonsense') && !Object.hasOwn(now, 'constructor'))
 })
+
+test('pages carry a script policy, and images are sandboxed', async () => {
+  const headers = path => new Promise((resolve, reject) => http.get({ host: '127.0.0.1', port: PORT, path }, r => { r.resume(); resolve(r.headers) }).on('error', reject))
+  const page = await headers('/')
+  assert.match(page['content-security-policy'], /script-src 'self'/)
+  assert.doesNotMatch(page['content-security-policy'], /script-src[^;]*'unsafe-(inline|eval)'/)
+  assert.equal(page['x-content-type-options'], 'nosniff')
+  for (const p of ['/api/proxy?u=x', '/img/a.svg']) assert.match((await headers(p))['content-security-policy'], /sandbox/, p)
+})
+
+test('every script the page loads is served, and the phone may load it too', async () => {
+  const { allowed } = await import('../desktop/remote.mjs')
+  const seen = new Set(), todo = ['/app.js']
+  while (todo.length) {
+    const p = todo.pop()
+    if (seen.has(p)) continue
+    seen.add(p)
+    const r = await req('GET', p)
+    assert.equal(r.status, 200, p)
+    assert.ok(allowed('GET', p), `phone blocked from ${p}`)
+    for (const [, from] of r.body.matchAll(/^(?:import|export)\b[^'"]*from '([^']+)'/gm)) if (!from.startsWith('node:')) todo.push(new URL(from, 'http://x' + p).pathname)
+  }
+  assert.ok(seen.size > 20, `only ${seen.size} scripts found`)
+})

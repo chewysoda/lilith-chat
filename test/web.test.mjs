@@ -96,8 +96,8 @@ test('hostPath and onSites match a site and its subdomains, with an optional pat
 test('the terminal app and the desktop app share one address check', async () => {
   const { privateHost: shared } = await import('../webcore.mjs')
   assert.equal(privateHost, shared)
-  const terminal = readFileSync(new URL('../app.mjs', import.meta.url), 'utf8')
-  assert.match(terminal, /import \{[^}]*\bprivateHost\b[^}]*\} from '\.\/webcore\.mjs'/)
+  const terminal = readFileSync(new URL('../tui/web.mjs', import.meta.url), 'utf8')
+  assert.match(terminal, /import \{[^}]*\bprivateHost\b[^}]*\} from '\.\.\/webcore\.mjs'/)
   assert.doesNotMatch(terminal, /function privateHost\b/)
 })
 
@@ -116,4 +116,9 @@ test('fetchPublic never contacts a private address, whether by redirect or by DN
   assert.deepEqual(asked, ['http://a.test/'])
   assert.equal(await (await fetchPublic('http://b.test/')).text(), 'ok')
   await assert.rejects(fetchPublic('http://loop.test/'), /too many redirects/)
+})
+
+test('privateHost covers Tailscale, link-local and the whole loopback and zero ranges', () => {
+  for (const h of ['100.64.0.1', '100.127.255.254', '[fe80::1]', '[::]', '[fd00::1]', '0.1.2.3', '127.9.9.9', '172.31.0.1', '[64:ff9b::7f00:1]', 'localhost.']) assert.ok(privateHost(h), h)
+  for (const h of ['100.63.0.1', '100.128.0.1', '172.32.0.1', '8.8.8.8', '[2606:4700::1111]', 'fc.example.com', 'example.com']) assert.ok(!privateHost(h), h)
 })

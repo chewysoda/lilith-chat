@@ -1,4 +1,5 @@
 import dns from 'node:dns/promises'
+import { BlockList, isIP } from 'node:net'
 
 const UA = {
   'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36',
@@ -82,14 +83,16 @@ async function uncloak(r, signal) {
   } catch (e) { if (signal.aborted) throw e }
   return null
 }
+const PRIVATE = new BlockList()
+for (const [ip, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.168.0.0', 16], ['224.0.0.0', 4], ['240.0.0.0', 4]]) PRIVATE.addSubnet(ip, bits, 'ipv4') // 100.64/10 is Tailscale
+for (const [ip, bits] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]]) PRIVATE.addSubnet(ip, bits, 'ipv6')
 function privateHost(host) {
-  host = host.replace(/^\[|\]$/g, '').toLowerCase()
-  if (host === '::') return true
-  // IPv4 written as IPv6 ([::ffff:127.0.0.1], which URL normalises to ::ffff:7f00:1): check the IPv4 inside
-  const mapped = /^::ffff:(?:([\d.]+)|([0-9a-f]{1,4}):([0-9a-f]{1,4}))$/.exec(host)
+  host = host.replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase()
+  // IPv4 inside IPv6 ([::ffff:127.0.0.1], which URL normalises to ::ffff:7f00:1, or the NAT64 form): check the IPv4
+  const mapped = /^(?:::ffff:|64:ff9b::)(?:([\d.]+)|([0-9a-f]{1,4}):([0-9a-f]{1,4}))$/.exec(host)
   if (mapped) host = mapped[1] || [parseInt(mapped[2], 16) >> 8, parseInt(mapped[2], 16) & 255, parseInt(mapped[3], 16) >> 8, parseInt(mapped[3], 16) & 255].join('.')
-  return host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host === '0.0.0.0' || host === '::1' ||
-    /^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) || /^169\.254\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) || /^f[cd]/.test(host) && host.includes(':')
+  const v = isIP(host)
+  return v ? PRIVATE.check(host, v === 6 ? 'ipv6' : 'ipv4') : host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')
 }
 const hostPath = url => { try { const u = new URL(url); return (u.hostname.replace(/^www\./, '') + u.pathname).replace(/\/$/, '') } catch { return url } }
 

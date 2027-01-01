@@ -47,7 +47,7 @@ export const pairLink = c => `lilith://pair?a=${encodeURIComponent(addresses().m
 // what the phone may reach: method + path
 const CHAT = /^\/api\/chats\/[\w-]{4,60}$/, SOURCE = /^\/api\/sources(\/[0-9a-f]{10}(\/(crawl|refresh|stop))?)?$/
 const ALLOW = [
-  ['GET', /^\/(index\.html|app\.js|style\.css|translate\.js|translate\.css|her\.js|quips\.js|favicon\.ico|manifest\.json)?$/],
+  ['GET', /^\/(index\.html|app\.js|js\/[a-z]+\.js|style\.css|translate\.js|translate\.css|her\.js|quips\.js|favicon\.ico|manifest\.json)?$/],
   ['GET', /^\/vendor\/([\w-][\w.-]*\/)?[\w-][\w.-]*$/],
   ['GET', /^\/api\/(ping|state|chats|search|read|imagesearch|proxy)$/],
   ['POST', /^\/api\/(chat|images|settings|task|mapbuild|pdf|sources\/search)$/],

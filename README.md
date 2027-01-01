@@ -210,3 +210,15 @@ Chats, settings and your sources library stay on your machine. Web searches and 
 ## License
 
 [MIT](LICENSE). The bundled libraries in `desktop/public/vendor/` (KaTeX, highlight.js, marked, pdf.js, DOMPurify, qrcode-generator, Cormorant font) and the Android app's QR scanner (zxing-android-embedded) keep their own licenses.
+
+## Where the code is
+
+| Path | What |
+|---|---|
+| `app.mjs`, `tui/` | The terminal app: `app.mjs` starts it, `tui/` has one file per part (tabs, commands, panels, drawing…) |
+| `desktop/server.mjs`, `desktop/server/` | The desktop app's local server, one file per part |
+| `desktop/public/app.js`, `desktop/public/js/` | The desktop window's page, one file per part |
+| `webcore.mjs` | Web helpers and the private-address check, shared by both apps |
+| `test/` | Tests: `npm run check` runs them and the linter |
+
+In each of those folders, `index` loads the parts in order and `vars` holds the values that several parts change.

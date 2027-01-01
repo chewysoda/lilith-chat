@@ -22,5 +22,8 @@
     "test": "node --test \"test/*.test.mjs\"",
     "lint": "eslint .",
     "check": "npm run lint && npm test"
+  },
+  "overrides": {
+    "glob": "^15.0.21"
   }
 }
